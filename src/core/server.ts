@@ -11,6 +11,8 @@ export interface SharedMaster {
   kind: 'ddp' | 'file'; tracks: number; duration: number; created: number;
   /** Uploaded with a manifest: opens instantly and streams. */
   streamable?: boolean;
+  /** Peak per slice of the album (0–255), to draw its disc. */
+  ring?: number[];
 }
 
 const API = new URL('api.php', document.baseURI).href;

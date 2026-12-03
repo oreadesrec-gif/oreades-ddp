@@ -5,6 +5,24 @@ import { clock, fmtBytes } from '../core/util';
 import { Icon } from './Icon';
 import { statusOf } from './ReviewPanel';
 
+/** A small disc drawn from the album's outline. */
+export function MiniDisc({ ring, size = 76 }: { ring?: number[]; size?: number }) {
+  const c = size / 2, r0 = size * 0.2, r1 = size * 0.47, rm = (r0 + r1) / 2, half = (r1 - r0) / 2;
+  const n = ring?.length ?? 0;
+  return (
+    <svg className="minidisc" width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+      <circle cx={c} cy={c} r={size / 2 - 0.5} className="md-body" />
+      {n > 0
+        ? ring!.map((v, i) => {
+            const a = -Math.PI / 2 + ((i + 0.5) / n) * Math.PI * 2, h = Math.max(0.6, (v / 255) * half), co = Math.cos(a), si = Math.sin(a);
+            return <line key={i} x1={c + co * (rm - h)} y1={c + si * (rm - h)} x2={c + co * (rm + h)} y2={c + si * (rm + h)} className="md-bar" strokeWidth={Math.max(0.8, ((Math.PI * 2 * rm) / n) * 0.7)} />;
+          })
+        : [0.3, 0.38, 0.46].map((k) => <circle key={k} cx={c} cy={c} r={size * k} className="md-groove" />)}
+      <circle cx={c} cy={c} r={size * 0.13} className="md-hub" /><circle cx={c} cy={c} r={size * 0.03} className="md-hole" />
+    </svg>
+  );
+}
+
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 function Saved() {
@@ -15,6 +33,7 @@ function Saved() {
       <h5>Saved on this device</h5>
       {saved.map((m) => (
         <a key={m.id} className="saved-item" href={`?m=${m.id}`}>
+          <MiniDisc ring={m.ring} size={44} />
           <span className="grow min0"><strong className="ellipsis">{m.title}</strong>
             <span className="fine">{[m.artist, m.kind === 'ddp' ? `${m.tracks} tracks` : 'Audio file', clock(m.duration), 'available offline'].filter(Boolean).join(' · ')}</span></span>
           <Icon name="play" size={18} />
@@ -92,10 +111,10 @@ export function Home({ onOpen, onOpenFolder }: { onOpen: () => void; onOpenFolde
         </div>
       ) : (
         <div className="albums">
-          {producer.shares.map((s, i) => (
+          {producer.shares.map((s) => (
             <article key={s.id} className="album-card card">
-              <button className="cover" style={{ '--h': (i * 47 + s.title.length * 13) % 360 } as React.CSSProperties} onClick={() => void actions.openShared([s.id], false)} aria-label={`Open ${s.title}`}>
-                <span>{s.title.slice(0, 1).toUpperCase()}</span><i><Icon name="play" size={22} /></i>
+              <button className="cover" onClick={() => void actions.openShared([s.id], false)} aria-label={`Open ${s.title}`}>
+                <MiniDisc ring={s.ring} /><i><Icon name="play" size={22} /></i>
               </button>
               <div className="ac-main">
                 <strong className="ellipsis">{s.title}</strong>

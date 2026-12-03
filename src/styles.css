@@ -697,3 +697,23 @@ details[open].pcard > summary svg { transform: rotate(180deg); }
 .measures td, .measures th { padding: 7px 6px; } .measures tbody tr { cursor: pointer; }
 .measures .m-title { font-family: var(--sans); max-width: 0; width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .measures th.r { text-align: right; }
+
+/* Instrument canvases must never size their container (a canvas that follows an
+   auto-height box grows a little on every frame): fixed heights, canvas laid over. */
+.rk-meter .vu-faces, .rk-spectrum .rk-screen { flex: none; height: 150px; min-height: 0; }
+.rk-phase .rk-screen { flex: none; height: 128px; min-height: 0; }
+.vu-faces { grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.vu-faces canvas, .rk-screen canvas { min-width: 0; min-height: 0; max-height: 100%; }
+.rk-screen { position: relative; } .rk-screen canvas { position: absolute; inset: 0; }
+
+/* Touch: no double-tap zoom (it could leave the page stuck zoomed in), and inputs that do not trigger iOS zoom */
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+@media (max-width: 860px) { input:not([type=range]):not([type=checkbox]), select, textarea { font-size: 16px !important; } }
+/* Disc thumbnails */
+.cover { background: none; box-shadow: none; border-radius: 50%; }
+.cover i { border-radius: 50%; }
+.minidisc { display: block; flex: none; }
+.md-body { fill: var(--disc); stroke: var(--line2); } .md-bar { stroke: var(--text); opacity: .78; stroke-linecap: butt; }
+.md-groove { fill: none; stroke: var(--line2); } .md-hub { fill: var(--bg); stroke: var(--line2); } .md-hole { fill: var(--accent); }
+.album-card { border-radius: 6px; } .album-card:hover .minidisc { transform: rotate(18deg); } .minidisc { transition: transform .5s cubic-bezier(.2,.7,.2,1); }
+.saved-item { border-radius: 6px; }

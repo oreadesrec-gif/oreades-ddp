@@ -193,6 +193,19 @@ export function runAnalysis(id: string) {
   });
 }
 
+/** Coarse outline of a master (peak per slice, 0–255) for disc thumbnails. */
+function ringOf(m: Master, n = 120): number[] {
+  const w = m.analysis?.wave;
+  if (!w) return [];
+  const out: number[] = [], per = w.minL.length / n;
+  for (let i = 0; i < n; i++) {
+    let pk = 0;
+    for (let k = Math.floor(i * per); k < Math.max(Math.floor(i * per) + 1, Math.floor((i + 1) * per)) && k < w.minL.length; k++) pk = Math.max(pk, -w.minL[k], w.maxL[k], -w.minR[k], w.maxR[k]);
+    out.push(Math.round((pk / 32767) * 255));
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- actions
 export const actions = {
   async importFiles(files: NamedBlob[]) {
@@ -496,7 +509,7 @@ export const actions = {
     const { bundle, manifest } = buildBundle(ready, ddp ? [...ddp].map(([name, blob]) => ({ name, blob })) : files.length === 1 && ready.source.segments.every((s) => s.blob === files[0].blob) ? files.map((f) => ({ name: f.name, blob: f.blob })) : []);
     const sm = await server.upload(bundle, {
       title: title?.trim() || m.album.title || m.name, artist: artist?.trim() ?? m.album.performer ?? '', name: 'bundle.bin', kind: m.kind,
-      tracks: m.tracks.length, duration: m.source.frames / m.source.sampleRate,
+      tracks: m.tracks.length, duration: m.source.frames / m.source.sampleRate, ring: ringOf(ready),
     }, (f) => onProgress('Uploading', f), manifest);
     set((s) => ({ shared: { ...s.shared, [id]: sm.id } }));
     await actions.producerRefresh();

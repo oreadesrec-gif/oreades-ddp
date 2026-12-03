@@ -53,7 +53,7 @@ function master_dir(string $masters, string $id): string {
 function public_meta(array $m): array {
     return ['id' => $m['id'], 'title' => $m['title'], 'artist' => $m['artist'], 'name' => $m['name'], 'size' => $m['size'],
             'kind' => $m['kind'], 'tracks' => $m['tracks'], 'duration' => $m['duration'], 'created' => $m['created'],
-            'streamable' => !empty($m['streamable'])];
+            'streamable' => !empty($m['streamable']), 'ring' => $m['ring'] ?? []];
 }
 function clean(mixed $s, int $max = 200): string { return mb_substr(trim(preg_replace('/[\x00-\x1f\x7f]/u', '', (string)$s) ?? ''), 0, $max); }
 function remove_master(string $dir): void { foreach (glob($dir . '/*') ?: [] as $f) @unlink($f); @rmdir($dir); }
@@ -115,6 +115,8 @@ switch ($a) {
             'name' => clean(basename((string)($b['name'] ?? 'master.zip')), 120) ?: 'master.zip', 'size' => $size,
             'kind' => ($b['kind'] ?? '') === 'file' ? 'file' : 'ddp', 'tracks' => (int)($b['tracks'] ?? 0),
             'duration' => (float)($b['duration'] ?? 0), 'created' => time(), 'complete' => false,
+            // Small outline of the album (peak per slice), to draw its disc in lists.
+            'ring' => array_map(fn($v) => max(0, min(255, (int)$v)), array_slice(is_array($b['ring'] ?? null) ? $b['ring'] : [], 0, 160)),
         ]);
         touch($dir . '/blob');
         ok(['id' => $id]);
