@@ -30,9 +30,28 @@ jobs:
       - name: Check FTP settings
         id: ftp
         env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIR: ${{ vars.FTP_DIR }}
         run: |
-          if [ -n "$FTP_PASSWORD" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; else echo "::warning::FTP secrets are not set: build succeeded, nothing was uploaded."; fi
+          if [ -z "$FTP_PASSWORD" ]; then
+            echo "::warning::FTP secrets are not set: build succeeded, nothing was uploaded."
+            exit 0
+          fi
+          # Log in once to give a clear error, and find where the site folder is:
+          # an account rooted at the hosting sees sites/<site>/, a dedicated one is already inside it.
+          if ! curl -sS --ssl-reqd --max-time 30 --user "$FTP_USERNAME:$FTP_PASSWORD" "ftp://$FTP_SERVER/" --list-only > root.txt; then
+            echo "::error::FTP login failed: check the FTP_SERVER, FTP_USERNAME and FTP_PASSWORD secrets."
+            exit 1
+          fi
+          if [ -n "$FTP_DIR" ]; then dir="$FTP_DIR"
+          elif grep -qx "sites" root.txt; then dir="sites/ddp.oreades-rec.com/"
+          else dir="./"; fi
+          rm -f root.txt
+          echo "Uploading to: $dir"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Upload to hosting
         if: steps.ftp.outputs.ready == 'true'
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
@@ -42,4 +61,4 @@ jobs:
           password: ${{ secrets.FTP_PASSWORD }}
           protocol: ftps
           local-dir: ./dist/
-          server-dir: ${{ vars.FTP_DIR || 'sites/ddp.oreades-rec.com/' }}
+          server-dir: ${{ steps.ftp.outputs.dir }}
