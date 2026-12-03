@@ -57,6 +57,7 @@ export function Waveform({ master }: { master: Master }) {
   const playing = useStore((s) => s.playing);
   const side = useStore((s) => s.side);
   const hasB = useStore((s) => !!s.compareId);
+  const size = useStore((s) => s.waveSize);
   const wave = master.analysis?.wave;
   const mips = useMemo(() => (wave ? buildMips(wave) : null), [wave]);
   const mipsRef = useRef(mips);
@@ -139,7 +140,7 @@ export function Waveform({ master }: { master: Master }) {
       const g = main.getContext('2d')!, d = dpr();
       g.setTransform(d, 0, 0, d, 0, 0);
       g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
-      const rulerH = 22, laneGap = 2, laneH = (H - rulerH - laneGap) / 2;
+      const roomy = H > 170, rulerH = roomy ? 42 : 22, laneGap = 2, laneH = (H - rulerH - laneGap) / 2;
       const laneY = [rulerH, rulerH + laneH + laneGap];
       g.fillStyle = C.lane;
       g.fillRect(0, laneY[0], W, laneH); g.fillRect(0, laneY[1], W, laneH);
@@ -240,11 +241,22 @@ export function Waveform({ master }: { master: Master }) {
       for (const t of m.tracks) {
         const x = X(t.index1);
         if (x < -40 || x > W) continue;
-        g.fillStyle = C.marker; g.fillRect(x, rulerH - 8, 1, H - rulerH + 8);
+        g.fillStyle = C.marker; g.fillRect(x, rulerH - 9, 1, H - rulerH + 9);
         const label = String(t.number).padStart(2, '0');
         const tw = g.measureText(label).width + 8;
         g.fillStyle = C.flag; g.beginPath(); g.roundRect(x, rulerH - 9, tw, 14, [0, 4, 4, 0]); g.fill();
         g.fillStyle = C.flagInk; g.fillText(label, x + 4, rulerH - 1.5);
+        // Track title next to its flag, when there is room before the next marker
+        if (roomy && t.title) {
+          const room = Math.min(W, X(t.end)) - (x + tw) - 14;
+          if (room > 34) {
+            let title = t.title;
+            g.font = "500 11.5px 'Instrument Sans Variable', system-ui, sans-serif";
+            if (g.measureText(title).width > room) { while (title.length > 1 && g.measureText(title + '…').width > room) title = title.slice(0, -1); title += '…'; }
+            g.fillStyle = t.index1 <= pos && pos < t.end ? C.head : C.text; g.fillText(title, Math.max(x, 0) + tw + 7, rulerH - 1.5);
+            g.font = "600 10px 'Instrument Sans Variable', system-ui, sans-serif";
+          }
+        }
       }
 
       // Playhead
@@ -383,19 +395,27 @@ export function Waveform({ master }: { master: Master }) {
   useEffect(() => { if (playing) view.current.follow = true; }, [playing]);
 
   return (
-    <section className="wave">
-      <div className="wave-main">
-        <canvas ref={mainRef} className="wave-canvas" aria-label="Waveform. Tap to seek, drag to scroll, pinch or scroll to zoom." />
-        <div className="wave-ch"><span>L</span><span>R</span></div>
-        {hasB && <div className={'wave-side side-' + side}>Listening to {side}</div>}
+    <section className={'wave size-' + size}>
+      <header className="wave-bar">
+        <span className="eyebrow">Timeline</span>
+        <span className="fine hide-s wave-hint">Click to move · drag to scroll · Ctrl + wheel to zoom</span>
+        <span className="grow" />
         <div className="wave-tools">
           <button onClick={() => zoomAt(2)} title="Zoom out (−)" aria-label="Zoom out"><Icon name="minus" /></button>
           <button onClick={() => zoomAt(0.5)} title="Zoom in (+)" aria-label="Zoom in"><Icon name="plus" /></button>
-          <button onClick={fitTrack} title="Fit current track" className="txt">Track</button>
-          <button onClick={fitAll} title="Fit whole master (0)" className="txt">All</button>
+          <button onClick={fitTrack} title="Show the current track" className="txt">Track</button>
+          <button onClick={fitAll} title="Show the whole album (0)" className="txt">Album</button>
         </div>
+        <div className="wave-tools" role="group" aria-label="Timeline height">
+          {(['s', 'm', 'l'] as const).map((k) => <button key={k} className={'txt' + (size === k ? ' on' : '')} onClick={() => actions.setWaveSize(k)} title={{ s: 'Compact', m: 'Standard', l: 'Tall' }[k] + ' timeline'}>{k.toUpperCase()}</button>)}
+        </div>
+      </header>
+      <div className="wave-main">
+        <canvas ref={mainRef} className="wave-canvas" aria-label="Timeline. Tap to seek, drag to scroll, pinch or Ctrl + wheel to zoom." />
+        <div className="wave-ch"><span>L</span><span>R</span></div>
+        {hasB && <div className={'wave-side side-' + side}>Listening to {side}</div>}
       </div>
-      <canvas ref={overRef} className="wave-overview" aria-label="Overview" />
+      <canvas ref={overRef} className="wave-overview" aria-label="Whole album. Drag to move the view." />
     </section>
   );
 }

@@ -20,11 +20,11 @@ export const LOOKS: { id: Look; name: string; swatch: string }[] = [
 
 interface Settings {
   metering: boolean; profileId: string; customProfiles: Profile[]; volume: number; abMatch: boolean;
-  look: Look; scopes: boolean;
+  look: Look; scopes: boolean; waveSize: 's' | 'm' | 'l';
 }
 const SETTINGS_KEY = 'ddp-pocket-settings-v1';
 function loadSettings(): Settings {
-  const def: Settings = { metering: true, profileId: 'cd', customProfiles: [], volume: 1, abMatch: true, look: 'ink', scopes: true };
+  const def: Settings = { metering: true, profileId: 'cd', customProfiles: [], volume: 1, abMatch: true, look: 'ink', scopes: true, waveSize: 'm' };
   try {
     const v = { ...def, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') };
     if (!LOOKS.some((l) => l.id === v.look)) v.look = def.look; // looks from earlier versions
@@ -72,9 +72,9 @@ const set = useStore.setState, get = useStore.getState;
 document.documentElement.dataset.theme = get().look;
 
 useStore.subscribe((s) => {
-  const { metering, profileId, customProfiles, volume, abMatch, look, scopes } = s;
+  const { metering, profileId, customProfiles, volume, abMatch, look, scopes, waveSize } = s;
   document.documentElement.dataset.theme = look;
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ metering, profileId, customProfiles, volume, abMatch, look, scopes })); } catch { /* private mode */ }
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ metering, profileId, customProfiles, volume, abMatch, look, scopes, waveSize })); } catch { /* private mode */ }
 });
 
 export const engine = new Engine();
@@ -357,6 +357,7 @@ export const actions = {
   deleteProfile(id: string) { set((s) => ({ customProfiles: s.customProfiles.filter((p) => p.id !== id), profileId: s.profileId === id ? 'cd' : s.profileId })); },
   setPanel(panel: Panel) { set({ panel }); },
   setLook(look: Look) { set({ look }); },
+  setWaveSize(waveSize: 's' | 'm' | 'l') { set({ waveSize }); },
   toggleScopes() { set((s) => ({ scopes: !s.scopes })); },
   setMeterScope(meterScope: 'album' | 'track') { set({ meterScope }); },
   dismissErrors() { set({ errors: [] }); },

@@ -198,7 +198,7 @@ const fmt1 = (v: number) => (v < -99 ? '-∞' : v.toFixed(1));
 const BANDS = 84;
 
 export function Scopes({ levels }: { levels?: React.ReactNode }) {
-  const root = useRef<HTMLElement>(null);
+  const faces = useRef<HTMLDivElement>(null);
   const vuL = useRef<HTMLCanvasElement>(null), vuR = useRef<HTMLCanvasElement>(null);
   const gon = useRef<HTMLCanvasElement>(null), spec = useRef<HTMLCanvasElement>(null);
   const corrPin = useRef<HTMLSpanElement>(null), corrVal = useRef<HTMLSpanElement>(null);
@@ -214,12 +214,12 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
     let vl = 0, vr = 0, corr = 0, gain = 1, peakL = 0, peakR = 0;
     let ppmL = 0, ppmR = 0, holdL = -120, holdR = -120, holdTL = 0, holdTR = 0, rmsL = 0, rmsR = 0;
     const band = new Float32Array(BANDS).fill(-120), hold = new Float32Array(BANDS).fill(-120);
-    let theme = readTheme(root.current!), themeKey = '';
+    let theme = readTheme(document.documentElement), themeKey = '';
     const refs = [-18, -14, -12, -10, -8, -6];
     let ref = Number(localStorage.getItem('ddp-pocket-vu-ref') ?? -10);
     if (!refs.includes(ref)) ref = -10;
     const cycle = () => { ref = refs[(refs.indexOf(ref) + 1) % refs.length]; try { localStorage.setItem('ddp-pocket-vu-ref', String(ref)); } catch { /* ignore */ } };
-    const vuBox = root.current!.querySelector('.vu-faces') as HTMLElement;
+    const vuBox = faces.current!;
     const onFace = () => { if (modeRef.current === 'vu') cycle(); };
     vuBox.addEventListener('click', onFace);
 
@@ -228,7 +228,7 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const key = document.documentElement.dataset.theme ?? '';
-      if (key !== themeKey) { themeKey = key; theme = readTheme(root.current!); }
+      if (key !== themeKey) { themeKey = key; theme = readTheme(document.documentElement); }
       const live = engine.peek(buf);
       const sr = engine.sampleRate;
       const recent = Math.min(N, Math.max(256, Math.round(sr * dt)));
@@ -369,20 +369,23 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
   }, []);
 
   return (
-    <section ref={root} className="rack" aria-label="Live instruments">
-      <div className="rk-row">
+    <>
+      <aside className="tool tool-left" aria-label="Level meters">
         <div className="rk-mod rk-meter">
           <header><span className="rk-label">Level</span>
             <div className="meter-switch" role="group" aria-label="Meter type">
               {MODES.map((m) => <button key={m.id} className={mode === m.id ? 'on' : ''} title={m.title} onClick={() => pick(m.id)}>{m.label}</button>)}
             </div>
           </header>
-          <div className={'vu-faces' + (mode === 'vu' ? '' : ' single')} title={mode === 'vu' ? 'Click to change the reference level' : undefined}>
+          <div ref={faces} className={'vu-faces' + (mode === 'vu' ? '' : ' single')} title={mode === 'vu' ? 'Click to change the reference level' : undefined}>
             {mode === 'vu'
               ? <><canvas ref={vuL} aria-label="VU meter, left channel" /><canvas ref={vuR} aria-label="VU meter, right channel" /></>
               : <canvas ref={bars} aria-label={mode === 'peak' ? 'Peak and RMS meters' : 'Loudness meters'} />}
           </div>
         </div>
+        <div className="rk-strip">{levels}</div>
+      </aside>
+      <aside className="tool tool-right" aria-label="Phase and spectrum">
         <div className="rk-mod rk-phase" title="Stereo image. Near +1: mono compatible. Around 0: very wide. Below 0 for long: phase problem.">
           <header><span className="rk-label">Phase</span><span ref={corrVal} className="c-val">+0.00</span></header>
           <div className="rk-screen"><canvas ref={gon} aria-label="Goniometer (stereo phase scope)" /></div>
@@ -395,8 +398,7 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
           <header><span className="rk-label">Spectrum</span><span className="rk-note">dB · Hz</span></header>
           <div className="rk-screen"><canvas ref={spec} aria-label="Spectrum analyser" /></div>
         </div>
-      </div>
-      <div className="rk-strip">{levels}</div>
-    </section>
+      </aside>
+    </>
   );
 }
