@@ -1,0 +1,131 @@
+import { useMemo, useRef } from 'react';
+import { actions, transport, useStore } from '../state/store';
+import type { Master } from '../core/types';
+import { lufs, measure, momentaryAt, shortTermAt } from '../core/analysis';
+import { fmtDb } from '../core/util';
+import { useRaf } from './hooks';
+
+const LO = -42, HI = 0;
+const pct = (v: number) => `${Math.max(0, Math.min(1, (v - LO) / (HI - LO))) * 100}%`;
+
+function Readout({ label, value, unit, hint, tone }: { label: string; value: string; unit: string; hint?: string; tone?: string }) {
+  return (
+    <div className={'readout' + (tone ? ' ' + tone : '')} title={hint}>
+      <span className="r-label">{label}</span>
+      <span className="r-value mono">{value}</span>
+      <span className="r-unit">{unit}</span>
+    </div>
+  );
+}
+
+export function MetersPanel({ master }: { master: Master }) {
+  const metering = useStore((s) => s.metering);
+  const scope = useStore((s) => s.meterScope);
+  const trackIndex = useStore((s) => s.trackIndex);
+  const a = master.analysis;
+  const t = master.tracks[trackIndex] ?? master.tracks[0];
+  const multi = master.tracks.length > 1;
+  const [start, end] = scope === 'track' && multi ? [t.index1, t.end] : [0, master.source.frames];
+  const m = useMemo(() => (a ? measure(a, start, end) : null), [a, start, end]);
+  const all = useMemo(() => (a && multi ? master.tracks.map((x) => measure(a, x.index1, x.end)) : null), [a, multi, master.tracks]);
+  const mBar = useRef<HTMLSpanElement>(null), sBar = useRef<HTMLSpanElement>(null);
+  const mVal = useRef<HTMLSpanElement>(null), sVal = useRef<HTMLSpanElement>(null);
+  const head = useRef<HTMLDivElement>(null);
+
+  // Short-term loudness history across the selected range.
+  const graph = useMemo(() => {
+    if (!a?.loudness) return null;
+    const N = 240, s0 = Math.floor(start / a.hop), s1 = Math.min(a.nSub, Math.ceil(end / a.hop));
+    const pts: string[] = [];
+    for (let i = 0; i < N; i++) {
+      const c = s0 + Math.round(((i + 0.5) / N) * (s1 - s0));
+      const from = Math.max(0, c - 30);
+      let acc = 0;
+      for (let k = from; k < c; k++) acc += a.energy[k];
+      const v = c > from ? lufs(acc / 30) : -Infinity;
+      const y = 100 - Math.max(0, Math.min(1, (v - LO) / (HI - LO))) * 100;
+      pts.push(`${((i + 0.5) / N) * 100},${y.toFixed(2)}`);
+    }
+    return pts.join(' ');
+  }, [a, start, end]);
+
+  useRaf(() => {
+    if (!a?.loudness || !metering) return;
+    const mo = momentaryAt(a, transport.pos), st = shortTermAt(a, transport.pos);
+    if (mBar.current) mBar.current.style.width = pct(mo);
+    if (sBar.current) sBar.current.style.width = pct(st);
+    if (mVal.current) mVal.current.textContent = fmtDb(mo);
+    if (sVal.current) sVal.current.textContent = fmtDb(st);
+    if (head.current) {
+      const p = (transport.pos - start) / Math.max(1, end - start);
+      head.current.style.left = `${Math.max(0, Math.min(1, p)) * 100}%`;
+      head.current.style.opacity = p < 0 || p > 1 ? '0' : '1';
+    }
+  });
+
+  return (
+    <div className="panel-body meters">
+      <div className="row between">
+        <label className="switch">
+          <input type="checkbox" checked={metering} onChange={(e) => actions.setMetering(e.target.checked)} />
+          <span className="sw" /> <span>Metering</span>
+        </label>
+        {metering && multi && (
+          <div className="seg small" role="group" aria-label="Measurement scope">
+            <button className={scope === 'album' ? 'on' : ''} onClick={() => actions.setMeterScope('album')}>Album</button>
+            <button className={scope === 'track' ? 'on' : ''} onClick={() => actions.setMeterScope('track')}>Track {t.number}</button>
+          </div>
+        )}
+      </div>
+      {!metering ? (
+        <p className="muted">Metering is switched off. Loudness and true-peak analysis is skipped, which makes opening large masters faster. Sample peak and clipping detection stay active for QC.</p>
+      ) : !a?.loudness || !m ? (
+        <div className="progress-block">
+          <span>{master.analysisError ? 'Analysis failed: ' + master.analysisError : 'Measuring loudness and true peak…'}</span>
+          {!master.analysisError && <div className="progress"><span style={{ width: `${(master.analysisProgress ?? 0) * 100}%` }} /></div>}
+        </div>
+      ) : (
+        <>
+          <div className="readouts">
+            <Readout label="Integrated" value={fmtDb(m.integrated)} unit="LUFS" hint="Programme loudness, ITU-R BS.1770-4 gated" tone="hero" />
+            <Readout label="Loudness range" value={m.lra.toFixed(1)} unit="LU" hint="LRA, EBU Tech 3342" />
+            <Readout label="True peak" value={fmtDb(m.truePeak, 2)} unit="dBTP" hint={`Maximum inter-sample peak, ${a.oversampling}× oversampling`} tone={m.truePeak > 0 ? 'bad' : undefined} />
+            <Readout label="Sample peak" value={fmtDb(m.samplePeak, 2)} unit="dBFS" />
+            <Readout label="Max momentary" value={fmtDb(m.maxMomentary)} unit="LUFS" hint="400 ms window" />
+            <Readout label="Max short-term" value={fmtDb(m.maxShortTerm)} unit="LUFS" hint="3 s window" />
+          </div>
+          <div className="live">
+            <div className="bar-row"><span className="b-label">Momentary</span><span className="bar"><span ref={mBar} /></span><span className="b-val mono"><span ref={mVal}>-∞</span> <i>LUFS</i></span></div>
+            <div className="bar-row"><span className="b-label">Short-term</span><span className="bar"><span ref={sBar} /></span><span className="b-val mono"><span ref={sVal}>-∞</span> <i>LUFS</i></span></div>
+            <div className="bar-scale mono">{[-36, -24, -18, -12, -6, 0].map((v) => <span key={v} style={{ left: pct(v) }}>{v}</span>)}</div>
+          </div>
+          {graph && (
+            <div className="graph" title="Short-term loudness over time">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+                {[-36, -24, -12].map((v) => <line key={v} x1="0" x2="100" y1={100 - ((v - LO) / (HI - LO)) * 100} y2={100 - ((v - LO) / (HI - LO)) * 100} className="g-grid" />)}
+                {Number.isFinite(m.integrated) && <line x1="0" x2="100" y1={100 - ((m.integrated - LO) / (HI - LO)) * 100} y2={100 - ((m.integrated - LO) / (HI - LO)) * 100} className="g-int" />}
+                <polyline points={graph} className="g-line" />
+              </svg>
+              <div ref={head} className="g-head" />
+              <span className="g-cap">Short-term loudness · dashed line = integrated</span>
+            </div>
+          )}
+          {all && (
+            <table className="mtable mono">
+              <thead><tr><th>#</th><th>LUFS-I</th><th>LRA</th><th>dBTP</th><th>dBFS</th></tr></thead>
+              <tbody>
+                {all.map((x, i) => (
+                  <tr key={i} className={i === trackIndex ? 'on' : ''} onClick={() => actions.playTrack(i)}>
+                    <td>{String(master.tracks[i].number).padStart(2, '0')}</td><td>{fmtDb(x.integrated)}</td><td>{x.lra.toFixed(1)}</td>
+                    <td className={x.truePeak > 0 ? 'bad' : ''}>{fmtDb(x.truePeak, 2)}</td><td>{fmtDb(x.samplePeak, 2)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p className="fine">ITU-R BS.1770-4 / EBU R128. Track values cover INDEX 01 to the next INDEX 01.</p>
+        </>
+      )}
+    </div>
+  );
+}

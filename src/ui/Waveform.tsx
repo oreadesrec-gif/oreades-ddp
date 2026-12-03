@@ -1,0 +1,391 @@
+import { useEffect, useMemo, useRef } from 'react';
+import { actions, transport, useStore } from '../state/store';
+import type { Wave } from '../core/analysis';
+import { PcmReader } from '../core/source';
+import type { Master } from '../core/types';
+import { Icon } from './Icon';
+
+interface Mip { bucket: number; minL: Int16Array; maxL: Int16Array; minR: Int16Array; maxR: Int16Array }
+
+function buildMips(w: Wave): Mip[] {
+  const mips: Mip[] = [w];
+  let cur: Mip = w;
+  while (cur.minL.length > 1024) {
+    const n = Math.ceil(cur.minL.length / 4);
+    const nx: Mip = { bucket: cur.bucket * 4, minL: new Int16Array(n), maxL: new Int16Array(n), minR: new Int16Array(n), maxR: new Int16Array(n) };
+    for (let i = 0; i < n; i++) {
+      let a = 32767, b = -32767, c = 32767, d = -32767;
+      for (let k = i * 4; k < Math.min(cur.minL.length, i * 4 + 4); k++) {
+        if (cur.minL[k] < a) a = cur.minL[k];
+        if (cur.maxL[k] > b) b = cur.maxL[k];
+        if (cur.minR[k] < c) c = cur.minR[k];
+        if (cur.maxR[k] > d) d = cur.maxR[k];
+      }
+      nx.minL[i] = a; nx.maxL[i] = b; nx.minR[i] = c; nx.maxR[i] = d;
+    }
+    mips.push(nx); cur = nx;
+  }
+  return mips;
+}
+
+const C = {
+  bg: '#0b0c0e', lane: '#0f1114', wave: '#56606e', played: '#e9b872', head: '#ffffff',
+  marker: 'rgba(233,184,114,0.75)', pause: 'rgba(255,255,255,0.045)', grid: 'rgba(255,255,255,0.07)',
+  text: 'rgba(255,255,255,0.55)', clip: '#ff5a4f',
+};
+const STEPS = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1200];
+
+function timeLabel(sec: number, step: number): string {
+  const s = Math.max(0, sec);
+  const m = Math.floor(s / 60), r = s - m * 60;
+  if (step >= 1) return `${m}:${String(Math.round(r)).padStart(2, '0')}`;
+  const digits = step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3;
+  return `${m}:${r.toFixed(digits).padStart(3 + digits, '0')}`;
+}
+
+export function Waveform({ master }: { master: Master }) {
+  const mainRef = useRef<HTMLCanvasElement>(null);
+  const overRef = useRef<HTMLCanvasElement>(null);
+  const view = useRef({ fpp: 1000, left: 0, follow: true, w: 800 });
+  const raw = useRef<{ start: number; end: number; data: Float32Array; token: number; pending: boolean; version: number }>({ start: 0, end: 0, data: new Float32Array(0), token: 0, pending: false, version: 0 });
+  const masterRef = useRef(master);
+  masterRef.current = master;
+  const playing = useStore((s) => s.playing);
+  const side = useStore((s) => s.side);
+  const hasB = useStore((s) => !!s.compareId);
+  const wave = master.analysis?.wave;
+  const mips = useMemo(() => (wave ? buildMips(wave) : null), [wave]);
+  const mipsRef = useRef(mips);
+  mipsRef.current = mips;
+  const reader = useMemo(() => new PcmReader(master.source), [master.source]);
+  const frames = master.source.frames, sr = master.source.sampleRate;
+  const absOffset = master.ddp ? (master.ddp.imageStartSector * 588) / sr : 0;
+
+  const clampView = () => {
+    const v = view.current;
+    const maxFpp = Math.max(1, frames / Math.max(50, v.w));
+    v.fpp = Math.min(maxFpp, Math.max(0.05, v.fpp));
+    v.left = Math.min(Math.max(0, frames - v.w * v.fpp), Math.max(0, v.left));
+  };
+  const fitAll = () => { const v = view.current; v.fpp = frames / Math.max(50, v.w); v.left = 0; v.follow = true; clampView(); };
+  const zoomAt = (factor: number, x?: number) => {
+    const v = view.current;
+    const px = x ?? Math.min(v.w, Math.max(0, (transport.pos - v.left) / v.fpp));
+    const anchor = v.left + px * v.fpp;
+    v.fpp *= factor; clampView();
+    v.left = anchor - px * v.fpp; clampView();
+  };
+  const fitTrack = () => {
+    const m = masterRef.current, v = view.current;
+    const t = m.tracks[useStore.getState().trackIndex] ?? m.tracks[0];
+    const a = t.index0 ?? t.index1, len = Math.max(sr, t.end - a);
+    v.fpp = (len * 1.04) / v.w; v.left = a - len * 0.02; v.follow = false; clampView();
+  };
+
+  // Reset the view when another master is opened.
+  useEffect(() => { fitAll(); raw.current.start = raw.current.end = 0; /* eslint-disable-next-line */ }, [master.id]);
+
+  useEffect(() => {
+    const main = mainRef.current!, over = overRef.current!;
+    let rafId = 0, lastSig = '';
+    const dpr = () => Math.min(3, window.devicePixelRatio || 1);
+    const size = (c: HTMLCanvasElement) => {
+      const r = c.getBoundingClientRect(), d = dpr();
+      const w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
+      if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      return { w: r.width, h: r.height };
+    };
+
+    const ensureRaw = () => {
+      const v = view.current, r = raw.current, m = masterRef.current;
+      const bucket = m.analysis?.wave.bucket ?? 512;
+      if (v.fpp >= bucket / 2 && mipsRef.current) return false;
+      const a = Math.floor(v.left), b = Math.ceil(v.left + v.w * v.fpp);
+      if (a >= r.start && b <= r.end) return true;
+      if (b - a > 6_000_000) return false; // no overview yet and zoomed far out
+      if (!r.pending) {
+        r.pending = true;
+        const token = ++r.token, span = b - a;
+        const s = Math.max(0, a - span), e = Math.min(frames, b + span);
+        reader.read(s, e - s).then((data) => {
+          r.pending = false;
+          if (token !== r.token) return;
+          r.start = s; r.end = s + (data.length >> 1); r.data = data; r.version++;
+        }).catch(() => { r.pending = false; });
+      }
+      return false;
+    };
+
+    const draw = () => {
+      const m = masterRef.current, v = view.current, mp = mipsRef.current;
+      const { w: W, h: H } = size(main);
+      if (Math.abs(W - v.w) > 0.5) { const fit = v.fpp >= frames / Math.max(50, v.w) * 0.999; v.w = W; if (fit) fitAll(); clampView(); }
+      const pos = transport.pos;
+      const st = useStore.getState();
+      if (st.playing && v.follow) {
+        const x = (pos - v.left) / v.fpp;
+        if (x > W * 0.9 || x < 0) { v.left = pos - W * 0.1 * v.fpp; clampView(); }
+      }
+      const useRaw = ensureRaw();
+      const sig = [pos | 0, v.left, v.fpp, W, H, mp ? 1 : 0, m.analysisProgress ?? -1, raw.current.version, useRaw, m.id, m.analysis?.clipCount].join('|');
+      if (sig === lastSig) return;
+      lastSig = sig;
+      const g = main.getContext('2d')!, d = dpr();
+      g.setTransform(d, 0, 0, d, 0, 0);
+      g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+      const rulerH = 22, laneGap = 2, laneH = (H - rulerH - laneGap) / 2;
+      const laneY = [rulerH, rulerH + laneH + laneGap];
+      g.fillStyle = C.lane;
+      g.fillRect(0, laneY[0], W, laneH); g.fillRect(0, laneY[1], W, laneH);
+      const X = (f: number) => (f - v.left) / v.fpp;
+      const right = v.left + W * v.fpp;
+
+      // Pauses (INDEX 00 → INDEX 01)
+      for (const t of m.tracks) {
+        if (t.index0 === undefined || t.index1 <= t.index0 || t.index1 < v.left || t.index0 > right) continue;
+        g.fillStyle = C.pause;
+        g.fillRect(X(t.index0), rulerH, Math.max(1, X(t.index1) - X(t.index0)), H - rulerH);
+      }
+
+      // Waveform
+      const headX = X(pos);
+      const played = new Path2D(), rest = new Path2D();
+      const half = laneH / 2 - 2;
+      const col = (x: number, lane: number, mn: number, mx: number, wd = 1) => {
+        const cy = laneY[lane] + laneH / 2;
+        const y0 = cy - mx * half, y1 = cy - mn * half;
+        (x < headX ? played : rest).rect(x, y0, wd, Math.max(1, y1 - y0));
+      };
+      if (useRaw && raw.current.data.length) {
+        const r = raw.current;
+        if (v.fpp >= 1) {
+          for (let x = 0; x < W; x++) {
+            const f0 = Math.max(r.start, Math.floor(v.left + x * v.fpp)), f1 = Math.min(r.end, Math.max(f0 + 1, Math.floor(v.left + (x + 1) * v.fpp)));
+            if (f0 >= frames) break;
+            let a = 2, b = -2, c = 2, e = -2;
+            for (let f = f0; f < f1; f++) {
+              const l = r.data[2 * (f - r.start)], rr = r.data[2 * (f - r.start) + 1];
+              if (l < a) a = l; if (l > b) b = l; if (rr < c) c = rr; if (rr > e) e = rr;
+            }
+            if (b >= a) { col(x, 0, a, b); col(x, 1, c, e); }
+          }
+        } else {
+          // Sample-level view: draw the actual sample points.
+          for (let lane = 0; lane < 2; lane++) {
+            const cy = laneY[lane] + laneH / 2;
+            g.beginPath();
+            const f0 = Math.max(r.start, Math.floor(v.left) - 1), f1 = Math.min(r.end, Math.ceil(right) + 1, frames);
+            for (let f = f0; f < f1; f++) {
+              const y = cy - r.data[2 * (f - r.start) + lane] * half;
+              if (f === f0) g.moveTo(X(f), y); else g.lineTo(X(f), y);
+            }
+            g.strokeStyle = C.played; g.lineWidth = 1.25; g.stroke();
+            if (v.fpp < 0.25) {
+              g.fillStyle = C.played;
+              for (let f = f0; f < f1; f++) g.fillRect(X(f) - 1.5, cy - r.data[2 * (f - r.start) + lane] * half - 1.5, 3, 3);
+            }
+          }
+        }
+      } else if (mp) {
+        let lv = 0;
+        while (lv + 1 < mp.length && mp[lv + 1].bucket <= v.fpp) lv++;
+        const L = mp[lv], n = L.minL.length;
+        for (let x = 0; x < W; x++) {
+          const b0 = Math.floor((v.left + x * v.fpp) / L.bucket);
+          if (b0 >= n) break;
+          const b1 = Math.min(n, Math.max(b0 + 1, Math.ceil((v.left + (x + 1) * v.fpp) / L.bucket)));
+          let a = 32767, b = -32767, c = 32767, e = -32767;
+          for (let k = b0; k < b1; k++) {
+            if (L.minL[k] < a) a = L.minL[k]; if (L.maxL[k] > b) b = L.maxL[k];
+            if (L.minR[k] < c) c = L.minR[k]; if (L.maxR[k] > e) e = L.maxR[k];
+          }
+          col(x, 0, a / 32767, b / 32767); col(x, 1, c / 32767, e / 32767);
+        }
+      }
+      g.fillStyle = C.wave; g.fill(rest);
+      g.fillStyle = C.played; g.fill(played);
+      g.fillStyle = C.grid;
+      g.fillRect(0, laneY[0] + laneH / 2, W, 1); g.fillRect(0, laneY[1] + laneH / 2, W, 1);
+
+      // Clipping markers
+      const an = m.analysis;
+      if (an?.clips.length) {
+        g.fillStyle = C.clip;
+        for (const c of an.clips) {
+          if (c.frame + c.length < v.left || c.frame > right) continue;
+          g.fillRect(X(c.frame) - 0.5, laneY[c.channel] + 1, Math.max(2, c.length / v.fpp), 4);
+        }
+      }
+
+      // Ruler
+      g.font = '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      g.textBaseline = 'middle';
+      const step = STEPS.find((s) => (s * sr) / v.fpp >= 84) ?? 1200;
+      const t0 = Math.ceil((v.left / sr + absOffset) / step) * step;
+      for (let t = t0; ; t += step) {
+        const x = X((t - absOffset) * sr);
+        if (x > W) break;
+        g.fillStyle = C.grid; g.fillRect(x, 14, 1, H - 14);
+        g.fillStyle = C.text; g.fillText(timeLabel(t, step), x + 4, 8);
+      }
+
+      // Track markers
+      g.font = '600 10px ui-sans-serif, system-ui, sans-serif';
+      for (const t of m.tracks) {
+        const x = X(t.index1);
+        if (x < -40 || x > W) continue;
+        g.fillStyle = C.marker; g.fillRect(x, rulerH - 8, 1, H - rulerH + 8);
+        const label = String(t.number).padStart(2, '0');
+        const tw = g.measureText(label).width + 8;
+        g.fillStyle = C.played; g.fillRect(x, rulerH - 8, tw, 13);
+        g.fillStyle = '#16120a'; g.fillText(label, x + 4, rulerH - 1);
+      }
+
+      // Playhead
+      if (headX >= 0 && headX <= W) { g.fillStyle = C.head; g.fillRect(Math.round(headX), 0, 1, H); }
+
+      if (!mp && !(useRaw && raw.current.data.length)) {
+        g.fillStyle = C.text; g.font = '12px ui-sans-serif, system-ui, sans-serif'; g.textAlign = 'center';
+        const p = m.analysisProgress;
+        g.fillText(m.analysisError ? 'Analysis failed' : `Analysing audio${p !== undefined ? ` · ${Math.round(p * 100)}%` : '…'}`, W / 2, rulerH + laneH);
+        g.textAlign = 'start';
+      }
+
+      // ---- Overview
+      const { w: OW, h: OH } = size(over);
+      const o = over.getContext('2d')!;
+      o.setTransform(d, 0, 0, d, 0, 0);
+      o.fillStyle = C.lane; o.fillRect(0, 0, OW, OH);
+      if (mp) {
+        let lv = 0;
+        const ofpp = frames / OW;
+        while (lv + 1 < mp.length && mp[lv + 1].bucket <= ofpp) lv++;
+        const L = mp[lv], n = L.minL.length, hx = (pos / frames) * OW;
+        const p1 = new Path2D(), p2 = new Path2D();
+        for (let x = 0; x < OW; x++) {
+          const b0 = Math.floor((x * ofpp) / L.bucket), b1 = Math.min(n, Math.max(b0 + 1, Math.ceil(((x + 1) * ofpp) / L.bucket)));
+          let pk = 0;
+          for (let k = b0; k < b1; k++) pk = Math.max(pk, -L.minL[k], L.maxL[k], -L.minR[k], L.maxR[k]);
+          const hgt = Math.max(1, (pk / 32767) * (OH - 6));
+          (x < hx ? p1 : p2).rect(x, (OH - hgt) / 2, 1, hgt);
+        }
+        o.fillStyle = '#3d4550'; o.fill(p2); o.fillStyle = '#a98552'; o.fill(p1);
+      }
+      for (const t of m.tracks) { o.fillStyle = 'rgba(233,184,114,0.5)'; o.fillRect((t.index1 / frames) * OW, 0, 1, OH); }
+      const vx = (v.left / frames) * OW, vw = Math.max(3, ((W * v.fpp) / frames) * OW);
+      if (vw < OW - 1) {
+        o.fillStyle = 'rgba(255,255,255,0.10)'; o.fillRect(vx, 0, vw, OH);
+        o.strokeStyle = 'rgba(255,255,255,0.55)'; o.lineWidth = 1; o.strokeRect(vx + 0.5, 0.5, vw - 1, OH - 1);
+      }
+      o.fillStyle = C.head; o.fillRect((pos / frames) * OW, 0, 1, OH);
+    };
+
+    const loop = () => { draw(); rafId = requestAnimationFrame(loop); };
+    rafId = requestAnimationFrame(loop);
+
+    // ---- Interaction: tap to seek, drag to scroll, pinch / wheel to zoom.
+    const pts = new Map<number, { x: number; y: number }>();
+    let moved = false, startX = 0, pinchDist = 0, pinchMid = 0;
+    const rel = (e: PointerEvent | WheelEvent) => e.clientX - main.getBoundingClientRect().left;
+    const down = (e: PointerEvent) => {
+      main.setPointerCapture(e.pointerId);
+      pts.set(e.pointerId, { x: rel(e), y: e.clientY });
+      if (pts.size === 1) { moved = false; startX = rel(e); }
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinchDist = Math.abs(a.x - b.x) || 1; pinchMid = (a.x + b.x) / 2; moved = true; }
+    };
+    const move = (e: PointerEvent) => {
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      const x = rel(e), v = view.current;
+      if (pts.size === 1) {
+        if (!moved && Math.abs(x - startX) > 6) moved = true;
+        if (moved) { v.left -= (x - p.x) * v.fpp; v.follow = false; clampView(); }
+      }
+      p.x = x;
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()];
+        const dist = Math.max(8, Math.abs(a.x - b.x)), mid = (a.x + b.x) / 2;
+        const anchor = v.left + pinchMid * v.fpp;
+        v.fpp *= pinchDist / dist; clampView();
+        v.left = anchor - mid * v.fpp; v.follow = false; clampView();
+        pinchDist = dist; pinchMid = mid;
+      }
+    };
+    const up = (e: PointerEvent) => {
+      const had = pts.delete(e.pointerId);
+      if (had && pts.size === 0 && !moved && e.type === 'pointerup') {
+        const v = view.current;
+        v.follow = true;
+        actions.seek(v.left + rel(e) * v.fpp);
+      }
+    };
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const v = view.current;
+      if (e.ctrlKey || e.metaKey || (!e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX))) {
+        zoomAt(Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)), rel(e)); v.follow = false;
+      } else { v.left += (e.deltaX || e.deltaY) * v.fpp; v.follow = false; clampView(); }
+    };
+    main.addEventListener('pointerdown', down); main.addEventListener('pointermove', move);
+    main.addEventListener('pointerup', up); main.addEventListener('pointercancel', up);
+    main.addEventListener('wheel', wheel, { passive: false });
+
+    let oDown = false, oMoved = false, oStart = 0;
+    const oSet = (e: PointerEvent) => {
+      const r = over.getBoundingClientRect(), v = view.current;
+      const f = ((e.clientX - r.left) / r.width) * frames;
+      v.left = f - (v.w * v.fpp) / 2; v.follow = false; clampView();
+    };
+    const od = (e: PointerEvent) => { over.setPointerCapture(e.pointerId); oDown = true; oMoved = false; oStart = e.clientX; };
+    const om = (e: PointerEvent) => { if (!oDown) return; if (Math.abs(e.clientX - oStart) > 4) oMoved = true; if (oMoved) oSet(e); };
+    const ou = (e: PointerEvent) => {
+      if (!oDown) return; oDown = false;
+      if (!oMoved && e.type === 'pointerup') {
+        const r = over.getBoundingClientRect();
+        actions.seek(((e.clientX - r.left) / r.width) * frames);
+        oSet(e); view.current.follow = true;
+      }
+    };
+    over.addEventListener('pointerdown', od); over.addEventListener('pointermove', om);
+    over.addEventListener('pointerup', ou); over.addEventListener('pointercancel', ou);
+
+    const key = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
+      if (e.key === '+' || e.key === '=') zoomAt(0.5);
+      else if (e.key === '-') zoomAt(2);
+      else if (e.key === '0') fitAll();
+    };
+    window.addEventListener('keydown', key);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      main.removeEventListener('pointerdown', down); main.removeEventListener('pointermove', move);
+      main.removeEventListener('pointerup', up); main.removeEventListener('pointercancel', up);
+      main.removeEventListener('wheel', wheel);
+      over.removeEventListener('pointerdown', od); over.removeEventListener('pointermove', om);
+      over.removeEventListener('pointerup', ou); over.removeEventListener('pointercancel', ou);
+      window.removeEventListener('keydown', key);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [master.id, reader]);
+
+  // Re-enable follow when playback starts.
+  useEffect(() => { if (playing) view.current.follow = true; }, [playing]);
+
+  return (
+    <section className="wave">
+      <div className="wave-main">
+        <canvas ref={mainRef} className="wave-canvas" aria-label="Waveform. Tap to seek, drag to scroll, pinch or scroll to zoom." />
+        <div className="wave-ch"><span>L</span><span>R</span></div>
+        {hasB && <div className={'wave-side side-' + side}>Listening to {side}</div>}
+        <div className="wave-tools">
+          <button onClick={() => zoomAt(2)} title="Zoom out (−)" aria-label="Zoom out"><Icon name="minus" /></button>
+          <button onClick={() => zoomAt(0.5)} title="Zoom in (+)" aria-label="Zoom in"><Icon name="plus" /></button>
+          <button onClick={fitTrack} title="Fit current track" className="txt">Track</button>
+          <button onClick={fitAll} title="Fit whole master (0)" className="txt">All</button>
+        </div>
+      </div>
+      <canvas ref={overRef} className="wave-overview" aria-label="Overview" />
+    </section>
+  );
+}

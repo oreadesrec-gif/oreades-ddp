@@ -1,0 +1,279 @@
+import { create } from 'zustand';
+import { Engine, type MonitorMode } from '../audio/engine';
+import type { Master, Track } from '../core/types';
+import type { Analysis } from '../core/analysis';
+import { integratedLoudness } from '../core/analysis';
+import { importFiles } from '../core/importer';
+import type { NamedBlob } from '../core/ddp';
+import { buildDemoDdp } from '../core/demo';
+import { BUILTIN_PROFILES, type Profile } from '../core/qc';
+import AnalysisWorker from '../core/analysis.worker?worker';
+
+export type Panel = 'tracks' | 'meters' | 'qc' | 'ab' | 'info';
+
+interface Settings {
+  metering: boolean; profileId: string; customProfiles: Profile[]; volume: number; abMatch: boolean;
+}
+const SETTINGS_KEY = 'ddp-pocket-settings-v1';
+function loadSettings(): Settings {
+  const def: Settings = { metering: true, profileId: 'cd', customProfiles: [], volume: 1, abMatch: true };
+  try { return { ...def, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') }; } catch { return def; }
+}
+
+interface State extends Settings {
+  masters: Master[];
+  activeId: string | null;
+  compareId: string | null;
+  side: 'A' | 'B';
+  abTrimDb: number;
+  abOffsetSec: number;
+  playing: boolean;
+  monitor: MonitorMode;
+  meterScope: 'album' | 'track';
+  /** Index into the active master's tracks, and whether we are in its pause (INDEX 00). */
+  trackIndex: number;
+  inPause: boolean;
+  busy: { label: string; fraction?: number } | null;
+  errors: string[];
+  panel: Panel;
+  outputRate: number | null;
+  resampling: boolean;
+}
+
+export const useStore = create<State>(() => ({
+  ...loadSettings(),
+  masters: [], activeId: null, compareId: null, side: 'A', abTrimDb: 0, abOffsetSec: 0,
+  playing: false, monitor: 'stereo', meterScope: 'album', trackIndex: 0, inPause: false,
+  busy: null, errors: [], panel: 'tracks', outputRate: null, resampling: false,
+}));
+const set = useStore.setState, get = useStore.getState;
+
+useStore.subscribe((s) => {
+  const { metering, profileId, customProfiles, volume, abMatch } = s;
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ metering, profileId, customProfiles, volume, abMatch })); } catch { /* private mode */ }
+});
+
+export const engine = new Engine();
+const ddpFiles = new Map<string, Map<string, Blob>>();
+const workers = new Map<string, Worker>();
+
+/** Non-reactive transport position (frames of master A), for 60 fps drawing. */
+export const transport = { pos: 0 };
+
+export const activeMaster = (s: State = get()) => s.masters.find((m) => m.id === s.activeId) ?? null;
+export const compareMaster = (s: State = get()) => s.masters.find((m) => m.id === s.compareId) ?? null;
+export const allProfiles = (s: State = get()) => [...BUILTIN_PROFILES, ...s.customProfiles];
+export const activeProfile = (s: State = get()) => allProfiles(s).find((p) => p.id === s.profileId) ?? BUILTIN_PROFILES[0];
+
+// ---------------------------------------------------------------- track lookup
+export function locate(tracks: Track[], pos: number): { index: number; inPause: boolean } {
+  let index = 0, inPause = false;
+  for (let i = 0; i < tracks.length; i++) {
+    const t = tracks[i];
+    const start = i === 0 ? 0 : t.index0 ?? t.index1;
+    if (pos >= start) { index = i; inPause = pos < t.index1; } else break;
+  }
+  return { index, inPause };
+}
+
+// ---------------------------------------------------------------- A/B mapping
+function toA(posEngine: number): number {
+  const s = get(), a = activeMaster(s), b = compareMaster(s);
+  if (!a) return 0;
+  if (s.side === 'A' || !b) return posEngine;
+  return (posEngine / b.source.sampleRate - s.abOffsetSec) * a.source.sampleRate;
+}
+function fromA(posA: number): number {
+  const s = get(), a = activeMaster(s), b = compareMaster(s);
+  if (!a || s.side === 'A' || !b) return posA;
+  return (posA / a.source.sampleRate + s.abOffsetSec) * b.source.sampleRate;
+}
+function wantRate(): number {
+  const a = activeMaster(), b = compareMaster();
+  return Math.max(a?.source.sampleRate ?? 44100, b?.source.sampleRate ?? 0);
+}
+
+export function abGains(s: State = get()): { a: number; b: number; matched: boolean } {
+  const a = activeMaster(s), b = compareMaster(s);
+  if (!a || !b) return { a: 0, b: 0, matched: false };
+  let ga = 0, gb = s.abTrimDb, matched = false;
+  if (s.abMatch && a.analysis?.loudness && b.analysis?.loudness) {
+    const la = integratedLoudness(a.analysis, 0, a.analysis.frames), lb = integratedLoudness(b.analysis, 0, b.analysis.frames);
+    if (Number.isFinite(la) && Number.isFinite(lb)) {
+      const target = Math.min(la, lb);
+      ga = target - la; gb = target - lb + s.abTrimDb; matched = true;
+    }
+  }
+  return { a: ga, b: gb, matched };
+}
+function applyGain() {
+  const s = get(), g = abGains(s);
+  const db = s.compareId ? (s.side === 'A' ? g.a : g.b) : 0;
+  engine.setGain(s.volume * Math.pow(10, db / 20));
+}
+
+engine.onUpdate = () => {
+  const s = get(), a = activeMaster(s);
+  transport.pos = a ? Math.max(0, Math.min(a.source.frames, toA(engine.position))) : 0;
+  const patch: Partial<State> = {};
+  if (s.playing !== engine.playing) patch.playing = engine.playing;
+  if (a) {
+    const l = locate(a.tracks, transport.pos);
+    if (l.index !== s.trackIndex) patch.trackIndex = l.index;
+    if (l.inPause !== s.inPause) patch.inPause = l.inPause;
+  }
+  if (s.outputRate !== engine.outputRate) patch.outputRate = engine.outputRate;
+  if (s.resampling !== engine.resampling) patch.resampling = engine.resampling;
+  if (Object.keys(patch).length) set(patch);
+};
+
+// ---------------------------------------------------------------- analysis
+function patchMaster(id: string, patch: Partial<Master>) {
+  set((s) => ({ masters: s.masters.map((m) => (m.id === id ? { ...m, ...patch } : m)) }));
+}
+
+export function runAnalysis(id: string) {
+  const m = get().masters.find((x) => x.id === id);
+  if (!m) return;
+  workers.get(id)?.terminate();
+  const w = new AnalysisWorker();
+  workers.set(id, w);
+  const files = ddpFiles.get(id);
+  const hash = m.ddp?.checksums.length && files
+    ? m.ddp.checksums.map((c) => ({ name: c.file.toUpperCase(), blob: files.get(c.file.toUpperCase())! })).filter((h) => h.blob)
+    : undefined;
+  patchMaster(id, { analysisProgress: 0, analysisError: undefined });
+  w.onmessage = (e: MessageEvent<{ type: string; value?: number; result?: Analysis; message?: string }>) => {
+    const d = e.data;
+    if (d.type === 'progress') patchMaster(id, { analysisProgress: d.value });
+    else if (d.type === 'done') { patchMaster(id, { analysis: d.result, analysisProgress: undefined }); w.terminate(); workers.delete(id); applyGain(); }
+    else if (d.type === 'error') { patchMaster(id, { analysisError: d.message, analysisProgress: undefined }); w.terminate(); workers.delete(id); }
+  };
+  w.onerror = (e) => { patchMaster(id, { analysisError: e.message || 'Analysis failed.', analysisProgress: undefined }); workers.delete(id); };
+  w.postMessage({
+    desc: m.source,
+    options: {
+      loudness: get().metering,
+      boundaries: m.tracks.flatMap((t) => [t.index0 ?? t.index1, t.index1]),
+      bitDepth: m.source.bitDepth, isFloat: m.source.isFloat,
+    },
+    hash,
+  });
+}
+
+// ---------------------------------------------------------------- actions
+export const actions = {
+  async importFiles(files: NamedBlob[]) {
+    if (!files.length) return;
+    set({ busy: { label: 'Reading files' }, errors: [] });
+    try {
+      const res = await importFiles(files, (label, fraction) => set({ busy: { label, fraction } }));
+      for (const [id, f] of res.ddpFiles) ddpFiles.set(id, f);
+      if (res.masters.length) {
+        const hadActive = !!get().activeId;
+        set((s) => ({ masters: [...s.masters, ...res.masters] }));
+        for (const m of res.masters) runAnalysis(m.id);
+        if (!hadActive) await actions.activate(res.masters[0].id);
+        else if (!get().compareId && res.masters.length === 1) set({ panel: 'ab' });
+      }
+      set({ errors: res.errors });
+    } catch (e) {
+      set({ errors: [e instanceof Error ? e.message : String(e)] });
+    } finally { set({ busy: null }); }
+  },
+  async loadDemo() {
+    set({ busy: { label: 'Building demo master' } });
+    await new Promise((r) => setTimeout(r, 30));
+    await actions.importFiles(buildDemoDdp());
+  },
+  async activate(id: string) {
+    const m = get().masters.find((x) => x.id === id);
+    if (!m) return;
+    engine.pause();
+    set((s) => ({ activeId: id, side: 'A', compareId: s.compareId === id ? null : s.compareId, trackIndex: 0, inPause: false, abOffsetSec: 0 }));
+    transport.pos = 0;
+    await engine.setSource(m.source, 0, wantRate());
+    applyGain();
+  },
+  remove(id: string) {
+    const s = get();
+    workers.get(id)?.terminate(); workers.delete(id); ddpFiles.delete(id);
+    const masters = s.masters.filter((m) => m.id !== id);
+    if (s.compareId === id) void actions.setCompare(null);
+    set({ masters });
+    if (s.activeId === id) {
+      if (masters.length) void actions.activate(masters[0].id);
+      else { void engine.unload(); transport.pos = 0; set({ activeId: null, compareId: null, side: 'A', playing: false }); }
+    }
+  },
+  async setCompare(id: string | null) {
+    const s = get(), a = activeMaster(s);
+    if (!a) return;
+    const pos = transport.pos;
+    set({ compareId: id && id !== a.id ? id : null, side: 'A' });
+    await engine.setSource(a.source, pos, wantRate());
+    applyGain();
+  },
+  async setSide(side: 'A' | 'B') {
+    const s = get(), a = activeMaster(s), b = compareMaster(s);
+    if (!a || !b || s.side === side) return;
+    const pos = transport.pos;
+    set({ side });
+    const src = side === 'A' ? a : b;
+    applyGain();
+    await engine.setSource(src.source, fromA(pos), wantRate());
+    applyGain();
+  },
+  toggleSide() { void actions.setSide(get().side === 'A' ? 'B' : 'A'); },
+  setAb(patch: Partial<Pick<State, 'abTrimDb' | 'abOffsetSec' | 'abMatch'>>) {
+    const pos = transport.pos;
+    set(patch);
+    applyGain();
+    if ('abOffsetSec' in patch && get().side === 'B') engine.seek(fromA(pos));
+  },
+  play() { void engine.play().catch((e) => set({ errors: ['Audio output could not be started: ' + (e instanceof Error ? e.message : String(e))] })); },
+  pause() { engine.pause(); },
+  toggle() { if (engine.playing) engine.pause(); else actions.play(); },
+  seek(posA: number) {
+    const a = activeMaster();
+    if (!a) return;
+    transport.pos = Math.max(0, Math.min(a.source.frames, posA));
+    engine.seek(fromA(transport.pos));
+  },
+  seekBy(seconds: number) { const a = activeMaster(); if (a) actions.seek(transport.pos + seconds * a.source.sampleRate); },
+  playTrack(i: number) {
+    const a = activeMaster();
+    if (!a?.tracks[i]) return;
+    actions.seek(a.tracks[i].index1);
+    if (!engine.playing) actions.play();
+  },
+  next() {
+    const a = activeMaster();
+    if (!a) return;
+    const { index, inPause } = locate(a.tracks, transport.pos);
+    const target = inPause ? index : index + 1;
+    if (target < a.tracks.length) actions.seek(a.tracks[target].index1);
+  },
+  prev() {
+    const a = activeMaster();
+    if (!a) return;
+    const { index, inPause } = locate(a.tracks, transport.pos);
+    const t = a.tracks[index];
+    const back = inPause || transport.pos - t.index1 < a.source.sampleRate * 2;
+    actions.seek(back && index > 0 ? a.tracks[index - 1].index1 : t.index1);
+  },
+  setMonitor(monitor: MonitorMode) { set({ monitor }); engine.setMode(monitor); },
+  setVolume(volume: number) { set({ volume }); applyGain(); },
+  setMetering(on: boolean) {
+    set({ metering: on });
+    if (on) for (const m of get().masters) if (!m.analysis?.loudness) runAnalysis(m.id);
+  },
+  setProfile(profileId: string) { set({ profileId }); },
+  saveProfile(p: Profile) {
+    set((s) => ({ customProfiles: s.customProfiles.some((x) => x.id === p.id) ? s.customProfiles.map((x) => (x.id === p.id ? p : x)) : [...s.customProfiles, p], profileId: p.id }));
+  },
+  deleteProfile(id: string) { set((s) => ({ customProfiles: s.customProfiles.filter((p) => p.id !== id), profileId: s.profileId === id ? 'cd' : s.profileId })); },
+  setPanel(panel: Panel) { set({ panel }); },
+  setMeterScope(meterScope: 'album' | 'track') { set({ meterScope }); },
+  dismissErrors() { set({ errors: [] }); },
+};

@@ -1,0 +1,56 @@
+import { useMemo, useRef } from 'react';
+import { actions, transport, useStore } from '../state/store';
+import type { Master } from '../core/types';
+import { measure } from '../core/analysis';
+import { clock, fmtDb, isrcPretty, msf } from '../core/util';
+import { useRaf } from './hooks';
+
+export function TrackList({ master }: { master: Master }) {
+  const trackIndex = useStore((s) => s.trackIndex);
+  const inPause = useStore((s) => s.inPause);
+  const metering = useStore((s) => s.metering);
+  const a = master.analysis;
+  const sr = master.source.sampleRate;
+  const meas = useMemo(() => (a ? master.tracks.map((t) => measure(a, t.index1, t.end)) : null), [a, master.tracks]);
+  const bar = useRef<HTMLDivElement>(null);
+  const abs = master.ddp ? master.ddp.imageStartSector * 588 : 0;
+  useRaf(() => {
+    const t = master.tracks[trackIndex];
+    if (!bar.current || !t) return;
+    const p = Math.max(0, Math.min(1, (transport.pos - t.index1) / Math.max(1, t.end - t.index1)));
+    bar.current.style.transform = `scaleX(${p})`;
+  });
+  const showLoud = metering && !!a?.loudness;
+  return (
+    <div className="tracks" role="list">
+      {master.tracks.map((t, i) => {
+        const active = i === trackIndex;
+        const m = meas?.[i];
+        const artist = t.performer && t.performer !== master.album.performer ? t.performer : undefined;
+        return (
+          <button key={t.number} role="listitem" className={'track' + (active ? ' active' : '')} onClick={() => actions.playTrack(i)}>
+            <span className="t-num">{String(t.number).padStart(2, '0')}</span>
+            <span className="t-main">
+              <span className="t-title">{t.title || (master.kind === 'ddp' ? `Track ${t.number}` : master.name)}</span>
+              <span className="t-sub">
+                {artist && <span>{artist}</span>}
+                {master.kind === 'ddp' && <span className="mono">{msf(t.index1 + abs, sr)}</span>}
+                {t.isrc && <span className="mono">{isrcPretty(t.isrc)}</span>}
+                {t.pregapFrames > 0 && <span className={'chip' + (active && inPause ? ' on' : '')}>pause {msf(t.pregapFrames, sr)}</span>}
+                {t.preEmphasis && <span className="chip warn">pre-emphasis</span>}
+              </span>
+            </span>
+            {showLoud && m && (
+              <span className="t-meas mono">
+                <span>{fmtDb(m.integrated)} <i>LUFS</i></span>
+                <span>{fmtDb(m.truePeak)} <i>dBTP</i></span>
+              </span>
+            )}
+            <span className="t-dur mono">{clock((t.end - t.index1) / sr)}</span>
+            {active && <span className="t-bar"><span ref={bar} /></span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
