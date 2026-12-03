@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { actions, transport, useStore } from '../state/store';
 import type { Wave } from '../core/analysis';
 import { PcmReader } from '../core/source';
@@ -72,7 +72,11 @@ export function Waveform({ master }: { master: Master }) {
     v.fpp = Math.min(maxFpp, Math.max(0.05, v.fpp));
     v.left = Math.min(Math.max(0, frames - v.w * v.fpp), Math.max(0, v.left));
   };
-  const fitAll = () => { const v = view.current; v.fpp = frames / Math.max(50, v.w); v.left = 0; v.follow = true; clampView(); };
+  const [mode, setMode] = useState<'album' | 'track' | 'free'>('album');
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const free = () => { if (modeRef.current !== 'free') setMode('free'); };
+  const fitAll = () => { const v = view.current; v.fpp = frames / Math.max(50, v.w); v.left = 0; v.follow = true; clampView(); setMode('album'); };
   const zoomAt = (factor: number, x?: number) => {
     const v = view.current;
     const px = x ?? Math.min(v.w, Math.max(0, (transport.pos - v.left) / v.fpp));
@@ -80,12 +84,13 @@ export function Waveform({ master }: { master: Master }) {
     v.fpp *= factor; clampView();
     v.left = anchor - px * v.fpp; clampView();
   };
-  const fitTrack = () => {
+  const frameTrack = (i: number) => {
     const m = masterRef.current, v = view.current;
-    const t = m.tracks[useStore.getState().trackIndex] ?? m.tracks[0];
+    const t = m.tracks[i] ?? m.tracks[0];
     const a = t.index0 ?? t.index1, len = Math.max(sr, t.end - a);
     v.fpp = (len * 1.04) / v.w; v.left = a - len * 0.02; v.follow = false; clampView();
   };
+  const fitTrack = () => { frameTrack(useStore.getState().trackIndex); setMode('track'); };
 
   // Reset the view when another master is opened.
   useEffect(() => { fitAll(); raw.current.start = raw.current.end = 0; /* eslint-disable-next-line */ }, [master.id]);
@@ -320,7 +325,7 @@ export function Waveform({ master }: { master: Master }) {
       const x = rel(e), v = view.current;
       if (pts.size === 1) {
         if (!moved && Math.abs(x - startX) > 6) moved = true;
-        if (moved) { v.left -= (x - p.x) * v.fpp; v.follow = false; clampView(); }
+        if (moved) { v.left -= (x - p.x) * v.fpp; v.follow = false; clampView(); free(); }
       }
       p.x = x;
       if (pts.size === 2) {
@@ -328,7 +333,7 @@ export function Waveform({ master }: { master: Master }) {
         const dist = Math.max(8, Math.abs(a.x - b.x)), mid = (a.x + b.x) / 2;
         const anchor = v.left + pinchMid * v.fpp;
         v.fpp *= pinchDist / dist; clampView();
-        v.left = anchor - mid * v.fpp; v.follow = false; clampView();
+        v.left = anchor - mid * v.fpp; v.follow = false; clampView(); free();
         pinchDist = dist; pinchMid = mid;
       }
     };
@@ -343,9 +348,9 @@ export function Waveform({ master }: { master: Master }) {
     const wheel = (e: WheelEvent) => {
       const v = view.current;
       if (e.ctrlKey || e.metaKey) {            // pinch on a trackpad, or Ctrl/Cmd + wheel: zoom
-        e.preventDefault(); zoomAt(Math.exp(e.deltaY * 0.01), rel(e)); v.follow = false;
+        e.preventDefault(); zoomAt(Math.exp(e.deltaY * 0.01), rel(e)); v.follow = false; free();
       } else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { // sideways: scroll the waveform
-        e.preventDefault(); v.left += (e.deltaX || e.deltaY) * v.fpp; v.follow = false; clampView();
+        e.preventDefault(); v.left += (e.deltaX || e.deltaY) * v.fpp; v.follow = false; clampView(); free();
       }                                        // plain vertical wheel: let the page scroll
     };
     main.addEventListener('pointerdown', down); main.addEventListener('pointermove', move);
@@ -356,7 +361,7 @@ export function Waveform({ master }: { master: Master }) {
     const oSet = (e: PointerEvent) => {
       const r = over.getBoundingClientRect(), v = view.current;
       const f = ((e.clientX - r.left) / r.width) * frames;
-      v.left = f - (v.w * v.fpp) / 2; v.follow = false; clampView();
+      v.left = f - (v.w * v.fpp) / 2; v.follow = false; clampView(); free();
     };
     const od = (e: PointerEvent) => { over.setPointerCapture(e.pointerId); oDown = true; oMoved = false; oStart = e.clientX; };
     const om = (e: PointerEvent) => { if (!oDown) return; if (Math.abs(e.clientX - oStart) > 4) oMoved = true; if (oMoved) oSet(e); };
@@ -373,8 +378,8 @@ export function Waveform({ master }: { master: Master }) {
 
     const key = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
-      if (e.key === '+' || e.key === '=') zoomAt(0.5);
-      else if (e.key === '-') zoomAt(2);
+      if (e.key === '+' || e.key === '=') { zoomAt(0.5); free(); }
+      else if (e.key === '-') { zoomAt(2); free(); }
       else if (e.key === '0') fitAll();
     };
     window.addEventListener('keydown', key);
@@ -391,6 +396,10 @@ export function Waveform({ master }: { master: Master }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [master.id, reader]);
 
+  // Track view: stay framed on whichever track is current (next, previous, a click in the list, or playback moving on).
+  const trackIndex = useStore((s) => s.trackIndex);
+  useEffect(() => { if (mode === 'track') frameTrack(trackIndex); /* eslint-disable-next-line */ }, [trackIndex, mode, master.id]);
+
   // Re-enable follow when playback starts.
   useEffect(() => { if (playing) view.current.follow = true; }, [playing]);
 
@@ -401,10 +410,10 @@ export function Waveform({ master }: { master: Master }) {
         <span className="fine hide-s wave-hint">Click to move · drag to scroll · Ctrl + wheel to zoom</span>
         <span className="grow" />
         <div className="wave-tools">
-          <button onClick={() => zoomAt(2)} title="Zoom out (−)" aria-label="Zoom out"><Icon name="minus" /></button>
-          <button onClick={() => zoomAt(0.5)} title="Zoom in (+)" aria-label="Zoom in"><Icon name="plus" /></button>
-          <button onClick={fitTrack} title="Show the current track" className="txt">Track</button>
-          <button onClick={fitAll} title="Show the whole album (0)" className="txt">Album</button>
+          <button onClick={() => { zoomAt(2); free(); }} title="Zoom out (−)" aria-label="Zoom out"><Icon name="minus" /></button>
+          <button onClick={() => { zoomAt(0.5); free(); }} title="Zoom in (+)" aria-label="Zoom in"><Icon name="plus" /></button>
+          <button onClick={fitTrack} title="Show one track at a time: the view follows the current track" className={'txt' + (mode === 'track' ? ' on' : '')} aria-pressed={mode === 'track'}>Track</button>
+          <button onClick={fitAll} title="Show the whole album (0)" className={'txt' + (mode === 'album' ? ' on' : '')} aria-pressed={mode === 'album'}>Album</button>
         </div>
         <div className="wave-tools" role="group" aria-label="Timeline height">
           {(['s', 'm', 'l'] as const).map((k) => <button key={k} className={'txt' + (size === k ? ' on' : '')} onClick={() => actions.setWaveSize(k)} title={{ s: 'Compact', m: 'Standard', l: 'Tall' }[k] + ' timeline'}>{k.toUpperCase()}</button>)}
