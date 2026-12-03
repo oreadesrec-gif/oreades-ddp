@@ -94,6 +94,9 @@ export function Waveform({ master }: { master: Master }) {
     v.fpp = Math.min(maxFpp, Math.max(0.05, v.fpp));
     v.left = Math.min(Math.max(0, frames - v.w * v.fpp), Math.max(0, v.left));
   };
+  const [amp, setAmp] = useState(1);
+  const ampRef = useRef(amp);
+  ampRef.current = amp;
   const [mode, setMode] = useState<'album' | 'track' | 'free'>('album');
   const modeRef = useRef(mode);
   modeRef.current = mode;
@@ -119,7 +122,8 @@ export function Waveform({ master }: { master: Master }) {
 
   useEffect(() => {
     const main = mainRef.current!, over = overRef.current!;
-    let rafId = 0, lastSig = '', lastTheme = '?';
+    let rafId = 0, lastSig = '', lastTheme = '?', lastLayer = '';
+    const layerA = document.createElement('canvas'), layerB = document.createElement('canvas');
     const dpr = () => Math.min(3, window.devicePixelRatio || 1);
     const size = (c: HTMLCanvasElement) => {
       const r = c.getBoundingClientRect(), d = dpr();
@@ -161,7 +165,7 @@ export function Waveform({ master }: { master: Master }) {
       const useRaw = ensureRaw();
       const themeKey = document.documentElement.dataset.theme ?? '';
       if (themeKey !== lastTheme) { lastTheme = themeKey; readColors(); }
-      const sig = [themeKey, st.trackIndex, m.analysis?.loudness ? 1 : 0, pos | 0, v.left, v.fpp, W, H, mp ? 1 : 0, m.analysisProgress ?? -1, raw.current.version, useRaw, m.id, m.analysis?.clipCount].join('|');
+      const sig = [themeKey, st.trackIndex, m.analysis?.loudness ? 1 : 0, pos | 0, v.left, v.fpp, W, H, mp ? 1 : 0, m.analysisProgress ?? -1, raw.current.version, useRaw, m.id, m.analysis?.clipCount, ampRef.current].join('|');
       if (sig === lastSig) return;
       lastSig = sig;
       const g = main.getContext('2d')!, d = dpr();
@@ -179,76 +183,93 @@ export function Waveform({ master }: { master: Master }) {
         g.fillRect(X(t.index0), rulerH, Math.max(1, X(t.index1) - X(t.index0)), H - rulerH);
       }
 
-      // Waveform: the peak envelope, with a brighter loudness body inside it
+      // Waveform: the peak envelope, with a brighter loudness body inside it.
+      // It is drawn once per view into two layers (still to play / already played); each frame only composites them.
       const headX = X(pos);
-      const pEnv = new Path2D(), pBody = new Path2D(), rEnv = new Path2D(), rBody = new Path2D();
+      // One column per device pixel: on a high-density screen that is two or three times the detail
+      const px = 1 / dpr(), amp = ampRef.current;
       const half = laneH / 2 - 3;
       const an = m.analysis;
       const hop = an?.hop ?? 0, energy = an?.loudness ? an.energy : null;
       const twoTone = !!energy && hop > 0 && v.fpp >= hop / 4;
-      const col = (x: number, lane: number, mn: number, mx: number, body: boolean) => {
-        const cy = laneY[lane] + laneH / 2;
-        const y0 = cy - mx * half, y1 = cy - mn * half;
-        (x < headX ? (body ? pBody : pEnv) : (body ? rBody : rEnv)).rect(x, y0, 1, Math.max(1, y1 - y0));
-      };
-      if (useRaw && raw.current.data.length) {
-        const r = raw.current;
-        if (v.fpp >= 1) {
-          for (let x = 0; x < W; x++) {
-            const f0 = Math.max(r.start, Math.floor(v.left + x * v.fpp)), f1 = Math.min(r.end, Math.max(f0 + 1, Math.floor(v.left + (x + 1) * v.fpp)));
-            if (f0 >= frames) break;
-            let a = 2, b = -2, c = 2, e = -2;
-            for (let f = f0; f < f1; f++) {
-              const l = r.data[2 * (f - r.start)], rr = r.data[2 * (f - r.start) + 1];
-              if (l < a) a = l; if (l > b) b = l; if (rr < c) c = rr; if (rr > e) e = rr;
+      const layerSig = [themeKey, v.left, v.fpp, W, H, mp ? 1 : 0, energy ? 1 : 0, m.analysisProgress ?? -1, raw.current.version, useRaw, m.id, amp, main.width].join('|');
+      if (layerSig !== lastLayer) {
+        lastLayer = layerSig;
+        const env = new Path2D(), body = new Path2D();
+        const col = (x: number, lane: number, mn: number, mx: number, isBody: boolean) => {
+          const cy = laneY[lane] + laneH / 2;
+          // Amplitude zoom: taller, but never outside the lane
+          const y0 = cy - Math.min(1, mx * amp) * half, y1 = cy - Math.max(-1, mn * amp) * half;
+          (isBody ? body : env).rect(x, y0, px, Math.max(px, y1 - y0));
+        };
+        for (const layer of [layerA, layerB]) {
+          if (layer.width !== main.width || layer.height !== main.height) { layer.width = main.width; layer.height = main.height; }
+        }
+        const sg = layerA.getContext('2d')!, sgB = layerB.getContext('2d')!;
+        for (const c of [sg, sgB]) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, main.width, main.height); c.setTransform(main.width / W, 0, 0, main.height / H, 0, 0); }
+        if (useRaw && raw.current.data.length) {
+          const r = raw.current;
+          if (v.fpp >= 1) {
+            for (let x = 0; x < W; x += px) {
+              const f0 = Math.max(r.start, Math.floor(v.left + x * v.fpp)), f1 = Math.min(r.end, Math.max(f0 + 1, Math.floor(v.left + (x + px) * v.fpp)));
+              if (f0 >= frames) break;
+              let a = 2, b = -2, c = 2, e = -2;
+              for (let f = f0; f < f1; f++) {
+                const l = r.data[2 * (f - r.start)], rr = r.data[2 * (f - r.start) + 1];
+                if (l < a) a = l; if (l > b) b = l; if (rr < c) c = rr; if (rr > e) e = rr;
+              }
+              if (b >= a) { col(x, 0, a, b, true); col(x, 1, c, e, true); }
             }
-            if (b >= a) { col(x, 0, a, b, true); col(x, 1, c, e, true); }
+          } else {
+            // Sample-level view: draw the actual sample points.
+            for (let lane = 0; lane < 2; lane++) {
+              const cy = laneY[lane] + laneH / 2;
+              for (const [c2, colr] of [[sg, C.body], [sgB, C.pBody]] as const) {
+              c2.beginPath();
+              const f0 = Math.max(r.start, Math.floor(v.left) - 1), f1 = Math.min(r.end, Math.ceil(right) + 1, frames);
+              for (let f = f0; f < f1; f++) {
+                const y = cy - Math.max(-1, Math.min(1, r.data[2 * (f - r.start) + lane] * amp)) * half;
+                if (f === f0) c2.moveTo(X(f), y); else c2.lineTo(X(f), y);
+              }
+              c2.strokeStyle = colr; c2.lineWidth = 1.5; c2.stroke();
+              if (v.fpp < 0.25) {
+                c2.fillStyle = C.head;
+                for (let f = f0; f < f1; f++) c2.fillRect(X(f) - 1.5, cy - Math.max(-1, Math.min(1, r.data[2 * (f - r.start) + lane] * amp)) * half - 1.5, 3, 3);
+              }
+              }
+            }
           }
-        } else {
-          // Sample-level view: draw the actual sample points.
-          for (let lane = 0; lane < 2; lane++) {
-            const cy = laneY[lane] + laneH / 2;
-            g.beginPath();
-            const f0 = Math.max(r.start, Math.floor(v.left) - 1), f1 = Math.min(r.end, Math.ceil(right) + 1, frames);
-            for (let f = f0; f < f1; f++) {
-              const y = cy - r.data[2 * (f - r.start) + lane] * half;
-              if (f === f0) g.moveTo(X(f), y); else g.lineTo(X(f), y);
+        } else if (mp) {
+          let lv = 0;
+          while (lv + 1 < mp.length && mp[lv + 1].bucket <= v.fpp) lv++;
+          const L = mp[lv], n = L.minL.length;
+          for (let x = 0; x < W; x += px) {
+            const b0 = Math.floor((v.left + x * v.fpp) / L.bucket);
+            if (b0 >= n) break;
+            const b1 = Math.min(n, Math.max(b0 + 1, Math.ceil((v.left + (x + px) * v.fpp) / L.bucket)));
+            let a = 32767, b = -32767, c = 32767, e = -32767;
+            for (let k = b0; k < b1; k++) {
+              if (L.minL[k] < a) a = L.minL[k]; if (L.maxL[k] > b) b = L.maxL[k];
+              if (L.minR[k] < c) c = L.minR[k]; if (L.maxR[k] > e) e = L.maxR[k];
             }
-            g.strokeStyle = C.body; g.lineWidth = 1.5; g.stroke();
-            if (v.fpp < 0.25) {
-              g.fillStyle = C.head;
-              for (let f = f0; f < f1; f++) g.fillRect(X(f) - 1.5, cy - r.data[2 * (f - r.start) + lane] * half - 1.5, 3, 3);
-            }
+            if (twoTone) {
+              col(x, 0, a / 32767, b / 32767, false); col(x, 1, c / 32767, e / 32767, false);
+              // Loudness body: mean K-weighted level over this column, never taller than the peaks
+              const i0 = Math.floor((v.left + x * v.fpp) / hop), i1 = Math.min(energy!.length, Math.max(i0 + 1, Math.ceil((v.left + (x + px) * v.fpp) / hop)));
+              let sum = 0;
+              for (let k = i0; k < i1; k++) sum += energy![k];
+              const rms = i1 > i0 ? Math.sqrt(sum / (i1 - i0) / 2) : 0;
+              const bl = Math.min(Math.max(-a, b) / 32767, rms), br = Math.min(Math.max(-c, e) / 32767, rms);
+              if (bl > 0.003) col(x, 0, -bl, bl, true);
+              if (br > 0.003) col(x, 1, -br, br, true);
+            } else { col(x, 0, a / 32767, b / 32767, true); col(x, 1, c / 32767, e / 32767, true); }
           }
         }
-      } else if (mp) {
-        let lv = 0;
-        while (lv + 1 < mp.length && mp[lv + 1].bucket <= v.fpp) lv++;
-        const L = mp[lv], n = L.minL.length;
-        for (let x = 0; x < W; x++) {
-          const b0 = Math.floor((v.left + x * v.fpp) / L.bucket);
-          if (b0 >= n) break;
-          const b1 = Math.min(n, Math.max(b0 + 1, Math.ceil((v.left + (x + 1) * v.fpp) / L.bucket)));
-          let a = 32767, b = -32767, c = 32767, e = -32767;
-          for (let k = b0; k < b1; k++) {
-            if (L.minL[k] < a) a = L.minL[k]; if (L.maxL[k] > b) b = L.maxL[k];
-            if (L.minR[k] < c) c = L.minR[k]; if (L.maxR[k] > e) e = L.maxR[k];
-          }
-          if (twoTone) {
-            col(x, 0, a / 32767, b / 32767, false); col(x, 1, c / 32767, e / 32767, false);
-            // Loudness body: mean K-weighted level over this column, never taller than the peaks
-            const i0 = Math.floor((v.left + x * v.fpp) / hop), i1 = Math.min(energy!.length, Math.max(i0 + 1, Math.ceil((v.left + (x + 1) * v.fpp) / hop)));
-            let sum = 0;
-            for (let k = i0; k < i1; k++) sum += energy![k];
-            const rms = i1 > i0 ? Math.sqrt(sum / (i1 - i0) / 2) : 0;
-            const bl = Math.min(Math.max(-a, b) / 32767, rms), br = Math.min(Math.max(-c, e) / 32767, rms);
-            if (bl > 0.003) col(x, 0, -bl, bl, true);
-            if (br > 0.003) col(x, 1, -br, br, true);
-          } else { col(x, 0, a / 32767, b / 32767, true); col(x, 1, c / 32767, e / 32767, true); }
-        }
+        sg.fillStyle = C.env; sg.fill(env); sg.fillStyle = C.body; sg.fill(body);
+        sgB.fillStyle = C.pEnv; sgB.fill(env); sgB.fillStyle = C.pBody; sgB.fill(body);
       }
-      g.fillStyle = C.env; g.fill(rEnv); g.fillStyle = C.body; g.fill(rBody);
-      g.fillStyle = C.pEnv; g.fill(pEnv); g.fillStyle = C.pBody; g.fill(pBody);
+      g.drawImage(layerA, 0, 0, W, H);
+      if (headX > 0) { g.save(); g.beginPath(); g.rect(0, 0, Math.min(W, headX), H); g.clip(); g.drawImage(layerB, 0, 0, W, H); g.restore(); }
       g.fillStyle = C.grid;
       g.fillRect(0, laneY[0] + laneH / 2, W, 1); g.fillRect(0, laneY[1] + laneH / 2, W, 1);
       g.fillStyle = C.edge; g.fillRect(0, laneY[1] - laneGap, W, laneGap);
@@ -508,6 +529,10 @@ export function Waveform({ master }: { master: Master }) {
           <button onClick={() => { zoomAt(0.5); free(); }} title="Zoom in (+)" aria-label="Zoom in"><Icon name="plus" /></button>
           <button onClick={fitTrack} title="Show one track at a time: the view follows the current track" className={'txt' + (mode === 'track' ? ' on' : '')} aria-pressed={mode === 'track'}>Track</button>
           <button onClick={fitAll} title="Show the whole album (0)" className={'txt' + (mode === 'album' ? ' on' : '')} aria-pressed={mode === 'album'}>Album</button>
+        </div>
+        <div className="wave-tools">
+          <button className={'txt' + (amp > 1 ? ' on' : '')} onClick={() => setAmp(amp === 1 ? 2 : amp === 2 ? 4 : amp === 4 ? 8 : 1)}
+            title="Magnify the waveform vertically to read quiet passages (display only: the sound does not change)" aria-label={`Waveform magnification: ${amp} times. Click to change.`}>Gain ×{amp}</button>
         </div>
         <div className="wave-tools" role="group" aria-label="Timeline height">
           {(['s', 'm', 'l'] as const).map((k) => <button key={k} className={'txt' + (size === k ? ' on' : '')} onClick={() => actions.setWaveSize(k)} title={{ s: 'Compact', m: 'Standard', l: 'Tall' }[k] + ' timeline'}>{k.toUpperCase()}</button>)}

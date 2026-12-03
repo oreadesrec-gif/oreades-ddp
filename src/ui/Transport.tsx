@@ -48,7 +48,7 @@ export function Transport({ master }: { master: Master }) {
       <div className="tp-progress" aria-hidden="true"><span ref={progRef} /></div>
       <div className="tp-info">
         <div className="tp-track">
-          <span className="tp-label">{many ? `Track ${nn(t.number)} of ${nn(master.tracks.length)}` : 'Now playing'}{frames ? ` · Index ${inPause ? '00' : '01'}` : ''}</span>
+          <span className="tp-label">{many ? `Track ${nn(t.number)} of ${nn(master.tracks.length)}` : 'Now playing'}</span>
           <span className="tp-title">{t.title || master.name}</span>
         </div>
         <div className="tp-time" title={frames ? 'Minutes : seconds : frames (75 frames per second)' : 'Minutes : seconds'}>
