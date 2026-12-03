@@ -12,8 +12,8 @@ import { AbPanel } from './ui/AbPanel';
 import { InfoPanel } from './ui/InfoPanel';
 import { Icon } from './ui/Icon';
 import { useMedia } from './ui/hooks';
+import { canPickFolder, named } from './ui/files';
 
-const named = (files: Iterable<File>): NamedBlob[] => [...files].map((f) => ({ name: (f as any).webkitRelativePath || f.name, blob: f }));
 
 /** Read dropped items, descending into folders. */
 async function fromDrop(dt: DataTransfer): Promise<NamedBlob[]> {
@@ -40,7 +40,6 @@ async function fromDrop(dt: DataTransfer): Promise<NamedBlob[]> {
 const TABS: { id: Panel; label: string }[] = [
   { id: 'tracks', label: 'Tracks' }, { id: 'meters', label: 'Meters' }, { id: 'qc', label: 'QC' }, { id: 'ab', label: 'A/B' }, { id: 'info', label: 'Info' },
 ];
-const canPickFolder = typeof document !== 'undefined' && 'webkitdirectory' in document.createElement('input') && !/iPhone|iPad|Android/i.test(navigator.userAgent);
 
 export function App() {
   const master = useStore(activeMaster);
@@ -58,6 +57,17 @@ export function App() {
   const signedIn = useStore((s) => s.producer.signedIn);
   const isShared = useStore((s) => !!(s.activeId && s.shared[s.activeId]));
   const [producerOpen, setProducerOpen] = useState(false);
+  const saved = useStore((s) => s.offline);
+  const activeShare = useStore((s) => (s.activeId ? s.shared[s.activeId] : undefined));
+  const isOffline = !!activeShare && saved.some((m) => m.id === activeShare);
+  const [savingOffline, setSavingOffline] = useState(false);
+  const toggleOffline = async () => {
+    if (!master) return;
+    setSavingOffline(true);
+    try { await actions.setOffline(master.id, !isOffline); }
+    catch (e) { useStore.setState({ errors: [e instanceof Error ? e.message : String(e)] }); }
+    finally { setSavingOffline(false); }
+  };
   const [menu, setMenu] = useState(false);
   const [drag, setDrag] = useState(false);
   const open = () => fileRef.current?.click();
@@ -147,7 +157,17 @@ export function App() {
           </div>
         )}
         <span className="grow" />
-        {artist ? <span className="pill">Shared master · read-only</span> : (
+        {artist ? (
+          <>
+            <span className="pill hide-s">Shared master · read-only</span>
+            {master && activeShare && (
+              <button className={'btn ' + (isOffline ? 'ghost' : 'solid')} onClick={() => void toggleOffline()} disabled={savingOffline}
+                title={isOffline ? 'Saved on this device. Click to remove the offline copy.' : 'Keep this master on this device to listen without a connection'}>
+                <Icon name={isOffline ? 'check' : 'download'} size={16} />{savingOffline ? 'Saving…' : isOffline ? 'Available offline' : 'Save offline'}
+              </button>
+            )}
+          </>
+        ) : (
           <>
             {master && signedIn && <button className="btn solid" onClick={() => setProducerOpen(true)}><Icon name="share" size={16} /><span className="hide-s">{isShared ? 'Shared' : 'Share'}</span></button>}
             {master && <button className="btn ghost" onClick={open}><Icon name="plus" size={16} /><span className="hide-s">Open</span></button>}
@@ -183,6 +203,18 @@ export function App() {
                 </div>
                 <button className="link" onClick={() => void actions.loadDemo()}>or try the built-in demo master</button>
               </div>
+              {saved.length > 0 && (
+                <div className="saved">
+                  <h5>Saved on this device</h5>
+                  {saved.map((m) => (
+                    <a key={m.id} className="saved-item" href={`?m=${m.id}`}>
+                      <span className="grow min0"><strong className="ellipsis">{m.title}</strong>
+                        <span className="fine">{[m.artist, m.kind === 'ddp' ? `${m.tracks} tracks` : 'Audio file', clock(m.duration), 'available offline'].filter(Boolean).join(' · ')}</span></span>
+                      <Icon name="play" size={18} />
+                    </a>
+                  ))}
+                </div>
+              )}
               <p className="fine">DDP 2.00 · WAV / BWF · AIFF · FLAC · ALAC — up to 24-bit / 192 kHz and 32-bit float.<br />Works offline. Audio you open stays on this device unless you share it.</p>
             </div>
           )}

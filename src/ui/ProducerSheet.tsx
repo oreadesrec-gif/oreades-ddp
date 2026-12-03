@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { actions, activeMaster, useStore } from '../state/store';
 import { server } from '../core/server';
 import { clock, fmtBytes } from '../core/util';
 import { Icon } from './Icon';
+import { canPickFolder, named } from './files';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -30,6 +31,17 @@ export function ProducerSheet({ onClose }: { onClose: () => void }) {
   const [changing, setChanging] = useState(false);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [title, setTitle] = useState(''), [artistName, setArtistName] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null), dirRef = useRef<HTMLInputElement>(null);
+  const masterId = master?.id;
+  useEffect(() => { setTitle(master?.album.title || master?.name || ''); setArtistName(master?.album.performer ?? ''); }, [masterId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pick = (files: FileList | null) => run(async () => {
+    if (!files?.length) return;
+    const added = await actions.importFiles(named(files));
+    if (!added.length) throw new Error(useStore.getState().errors[0] ?? 'No DDP fileset or audio file was found in the selection.');
+    useStore.setState({ errors: [] });
+    await actions.activate(added[0].id);
+  });
 
   useEffect(() => { void actions.producerStatus(); }, []);
 
@@ -44,7 +56,7 @@ export function ProducerSheet({ onClose }: { onClose: () => void }) {
   });
   const share = () => run(async () => {
     if (!master) return;
-    try { await actions.shareMaster(master.id, (label, f) => setProgress({ label, f })); }
+    try { await actions.shareMaster(master.id, (label, f) => setProgress({ label, f }), title, artistName); }
     finally { setProgress(null); }
   });
   const changePassword = () => run(async () => {
@@ -74,29 +86,51 @@ export function ProducerSheet({ onClose }: { onClose: () => void }) {
   } else {
     content = (
       <div className="stack">
+        <input ref={fileRef} type="file" multiple hidden onChange={(e) => { void pick(e.target.files); e.target.value = ''; }} />
+        <input ref={dirRef} type="file" hidden {...({ webkitdirectory: '' } as any)} onChange={(e) => { void pick(e.target.files); e.target.value = ''; }} />
         <section className="share-now">
-          <h5>Current master</h5>
-          {!master ? <p className="muted">Open a master first, then share it from here.</p> : (
+          <h5>{!master ? 'New album' : shareId ? 'Shared album' : 'New album'}</h5>
+          {!master ? (
+            <>
+              <p className="muted">Import the DDP (folder or ZIP) or the audio file you want to send to an artist.</p>
+              <div className="row">
+                <button className="btn solid" disabled={working} onClick={() => fileRef.current?.click()}><Icon name="file" size={16} /> Choose files or ZIP</button>
+                {canPickFolder && <button className="btn ghost" disabled={working} onClick={() => dirRef.current?.click()}><Icon name="folder" size={16} /> Choose DDP folder</button>}
+              </div>
+            </>
+          ) : shareId ? (
             <>
               <div className="share-head">
-                <div className="grow min0"><strong className="ellipsis">{master.album.title || master.name}</strong>
+                <div className="grow min0"><strong className="ellipsis">{producer.shares.find((x) => x.id === shareId)?.title ?? master.name}</strong>
                   <span className="fine">{master.kind === 'ddp' ? `DDP · ${master.tracks.length} tracks` : master.file?.container} · {clock(master.source.frames / master.source.sampleRate)}</span></div>
-                {!shareId && <button className="btn solid" onClick={share} disabled={working}><Icon name="share" size={16} /> Upload and create link</button>}
               </div>
-              {progress && <div className="progress-block"><span>{progress.label}… {Math.round(progress.f * 100)}%</span><div className="progress"><span style={{ width: `${progress.f * 100}%` }} /></div></div>}
-              {shareId && (
-                <div className="linkbox">
-                  <input readOnly value={server.linkFor(shareId)} onFocus={(e) => e.target.select()} aria-label="Artist link" />
-                  <CopyButton text={server.linkFor(shareId)} />
-                </div>
-              )}
-              {shareId && <p className="fine">Anyone with this link can listen to this master and use the meters and QC. They cannot change or delete it, and they see no other master.</p>}
+              <div className="linkbox">
+                <input readOnly value={server.linkFor(shareId)} onFocus={(e) => e.target.select()} aria-label="Artist link" />
+                <CopyButton text={server.linkFor(shareId)} />
+              </div>
+              <p className="fine">Anyone with this link can listen to this album, online or saved offline on their device, and use the meters and QC. They cannot change or delete it, and they see no other album.</p>
+              <div className="row"><button className="btn ghost small" disabled={working} onClick={() => fileRef.current?.click()}><Icon name="plus" size={14} /> Add another album</button>
+                {canPickFolder && <button className="btn ghost small" disabled={working} onClick={() => dirRef.current?.click()}><Icon name="folder" size={14} /> From a DDP folder</button>}</div>
+            </>
+          ) : (
+            <>
+              <span className="fine">{master.kind === 'ddp' ? `DDP · ${master.tracks.length} tracks` : master.file?.container} · {clock(master.source.frames / master.source.sampleRate)} · imported and checked on this device</span>
+              <div className="grid2">
+                <label className="field"><span>Album title</span><input value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+                <label className="field"><span>Artist</span><input value={artistName} onChange={(e) => setArtistName(e.target.value)} /></label>
+              </div>
+              {progress
+                ? <div className="progress-block"><span>{progress.label}… {Math.round(progress.f * 100)}%</span><div className="progress"><span style={{ width: `${progress.f * 100}%` }} /></div></div>
+                : <div className="row">
+                    <button className="btn solid" onClick={share} disabled={working || !title.trim()}><Icon name="share" size={16} /> Upload and create link</button>
+                    <button className="btn ghost" disabled={working} onClick={() => fileRef.current?.click()}>Choose another</button>
+                  </div>}
             </>
           )}
         </section>
 
         <section>
-          <h5>Shared masters <span className="count">{producer.shares.length}</span></h5>
+          <h5>Shared albums <span className="count">{producer.shares.length}</span></h5>
           {producer.shares.length === 0 ? <p className="muted">Nothing shared yet.</p> : (
             <ul className="shares">
               {producer.shares.map((s) => (
@@ -121,7 +155,6 @@ export function ProducerSheet({ onClose }: { onClose: () => void }) {
               ))}
             </ul>
           )}
-          {producer.free !== null && <p className="fine">{fmtBytes(producer.free)} free on the server.</p>}
         </section>
 
         {changing && (

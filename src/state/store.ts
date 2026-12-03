@@ -8,6 +8,7 @@ import type { NamedBlob } from '../core/ddp';
 import { buildDemoDdp } from '../core/demo';
 import { BUILTIN_PROFILES, type Profile } from '../core/qc';
 import AnalysisWorker from '../core/analysis.worker?worker';
+import { offline } from '../core/offline';
 import { getToken, packFiles, server, ServerError, type SharedMaster } from '../core/server';
 
 export type Panel = 'tracks' | 'meters' | 'qc' | 'ab' | 'info';
@@ -46,6 +47,8 @@ interface State extends Settings {
   producer: { configured: boolean | null; signedIn: boolean; shares: SharedMaster[]; free: number | null };
   /** Master id -> share id, for masters already on the server. */
   shared: Record<string, string>;
+  /** Shared masters kept on this device. */
+  offline: SharedMaster[];
 }
 
 export const useStore = create<State>(() => ({
@@ -53,7 +56,7 @@ export const useStore = create<State>(() => ({
   masters: [], activeId: null, compareId: null, side: 'A', abTrimDb: 0, abOffsetSec: 0,
   playing: false, monitor: 'stereo', meterScope: 'album', trackIndex: 0, inPause: false,
   busy: null, errors: [], panel: 'tracks', outputRate: null, resampling: false,
-  artist: false, linkError: null, producer: { configured: null, signedIn: !!getToken(), shares: [], free: null }, shared: {},
+  artist: false, linkError: null, producer: { configured: null, signedIn: !!getToken(), shares: [], free: null }, shared: {}, offline: offline.list(),
 }));
 const set = useStore.setState, get = useStore.getState;
 
@@ -66,6 +69,7 @@ export const engine = new Engine();
 const ddpFiles = new Map<string, Map<string, Blob>>();
 const workers = new Map<string, Worker>();
 const origins = new Map<string, NamedBlob[]>();
+const sharedInfo = new Map<string, SharedMaster>();
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Non-reactive transport position (frames of master A), for 60 fps drawing. */
@@ -329,29 +333,56 @@ export const actions = {
     for (const id of ids) {
       try {
         set({ busy: { label: 'Opening master' } });
-        const info = await server.info(id);
-        const res = await fetch(server.fileUrl(id));
-        if (!res.ok || !res.body) throw new Error('This link is no longer available.');
-        const reader = res.body.getReader();
-        const blobs: Blob[] = [];
-        let pending: BlobPart[] = [], bytes = 0, got = 0;
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          pending.push(value); bytes += value.length; got += value.length;
-          if (bytes > 16 << 20) { blobs.push(new Blob(pending)); pending = []; bytes = 0; }
-          set({ busy: { label: `Downloading ${info.title}`, fraction: got / info.size } });
+        let info = offline.meta(id);
+        let blob = await offline.get(id);
+        try { info = await server.info(id); }
+        catch (e) {
+          // Withdrawn by the producer: the offline copy goes too.
+          if (e instanceof ServerError && e.status === 404) { await offline.remove(id); set({ offline: offline.list() }); throw e; }
+          if (!blob || !info) throw new Error(e instanceof ServerError && e.status === 0
+            ? 'You are offline and this master is not saved on this device.' : message(e));
         }
-        blobs.push(new Blob(pending));
-        const masters = await actions.importFiles([{ name: info.name, blob: new Blob(blobs) }]);
+        if (!blob) {
+          const res = await fetch(server.fileUrl(id));
+          if (!res.ok || !res.body) throw new Error('This link is no longer available.');
+          const reader = res.body.getReader();
+          const blobs: Blob[] = [];
+          let pending: BlobPart[] = [], bytes = 0, got = 0;
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            pending.push(value); bytes += value.length; got += value.length;
+            if (bytes > 16 << 20) { blobs.push(new Blob(pending)); pending = []; bytes = 0; }
+            set({ busy: { label: `Downloading ${info!.title}`, fraction: got / info!.size } });
+          }
+          blobs.push(new Blob(pending));
+          blob = new Blob(blobs);
+        }
+        const masters = await actions.importFiles([{ name: info!.name, blob }]);
         if (!masters.length) throw new Error(get().errors[0] ?? 'This master could not be opened.');
-        set((s) => ({ shared: { ...s.shared, ...Object.fromEntries(masters.map((m) => [m.id, id])) } }));
+        const title = info!.title;
+        set((s) => ({
+          masters: s.masters.map((m) => (masters.some((x) => x.id === m.id) && masters.length === 1 ? { ...m, name: title } : m)),
+          shared: { ...s.shared, ...Object.fromEntries(masters.map((m) => [m.id, id])) },
+        }));
+        sharedInfo.set(id, info!);
       } catch (e) {
         set({ busy: null, linkError: e instanceof TypeError ? 'The server cannot be reached. Check your connection and reload.' : message(e), errors: [] });
         return;
       }
     }
     set({ busy: null });
+  },
+  /** Keep (or stop keeping) the shared master on this device. */
+  async setOffline(masterId: string, keep: boolean) {
+    const shareId = get().shared[masterId], info = shareId ? sharedInfo.get(shareId) : undefined;
+    if (!shareId || !info) return;
+    if (keep) {
+      const file = origins.get(masterId)?.[0];
+      if (!file) throw new Error('Reload the page, then try again.');
+      await offline.save(info, file.blob);
+    } else await offline.remove(shareId);
+    set({ offline: offline.list() });
   },
 
   // ------------------------------------------------------------ producer access
@@ -378,12 +409,12 @@ export const actions = {
   },
   producerSignOut() { server.logout(); set((s) => ({ producer: { ...s.producer, signedIn: false, shares: [] } })); },
   /** Upload the master's original files and return the share link. */
-  async shareMaster(id: string, onProgress: (label: string, f: number) => void): Promise<string> {
+  async shareMaster(id: string, onProgress: (label: string, f: number) => void, title?: string, artist?: string): Promise<string> {
     const m = get().masters.find((x) => x.id === id), files = origins.get(id);
     if (!m || !files?.length) throw new Error('The original files of this master are no longer available. Open it again.');
     const packed = await packFiles(files, (f) => onProgress('Preparing', f));
     const sm = await server.upload(packed.blob, {
-      title: m.album.title || m.name, artist: m.album.performer ?? '', name: packed.name, kind: m.kind,
+      title: title?.trim() || m.album.title || m.name, artist: artist?.trim() ?? m.album.performer ?? '', name: packed.name, kind: m.kind,
       tracks: m.tracks.length, duration: m.source.frames / m.source.sampleRate,
     }, (f) => onProgress('Uploading', f));
     set((s) => ({ shared: { ...s.shared, [id]: sm.id } }));

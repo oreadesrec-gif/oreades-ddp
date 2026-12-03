@@ -38,6 +38,9 @@ Upload the content of `dist/` to an HTTPS site with PHP 8 (the `Deploy` workflow
   chooses that password; it can be changed later. Signed in, the producer uploads the master currently open and gets a link.
 - **Artist link** — `https://<site>/?m=<id>` opens that master only, read-only: no import, no other master, nothing to
   modify or delete. Player, meters, QC and PDF report all work. Deleting the master in the producer panel kills the link.
+- **Offline for artists** — *Save offline* keeps the master on the artist's device; the link, or the installed app's
+  "Saved on this device" list, then works without a connection. If the producer deletes the album, the saved copy is
+  removed the next time the device is online.
 - Server side is one file, `public/api.php`. Masters and the password hash are stored in `data/`, which the web server
   never serves directly (files are only streamed by `api.php` to holders of the unguessable link id).
 
