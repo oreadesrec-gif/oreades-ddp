@@ -257,7 +257,7 @@ export function App() {
                   <section className="tracklist">
                     <header className="sec"><h2>Tracks</h2><span className="fine">Tap a title to play it</span></header>
                     <TrackList master={master} />
-                    {master.kind === 'ddp' && <p className="fine foot">“Starts at” is the position on the disc, in minutes:seconds:frames (75 frames per second). “Pause” is the silence the listener hears before the track.</p>}
+                    {master.kind === 'ddp' && <p className="fine foot">“Starts at” is the position on the disc, in minutes:seconds:frames (75 frames per second).</p>}
                   </section>
                   <div className="side">
                     {!artist && activeShare && (
