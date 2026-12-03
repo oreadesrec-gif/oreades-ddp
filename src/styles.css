@@ -1184,3 +1184,5 @@ body { font-size: 15px; }
 .liner.is-album { --cols: 28px minmax(0, 1fr) 70px 52px; }
 .liner.is-album.has-isrc { --cols: 28px minmax(0, 1fr) 126px 70px 52px; }
 .lv-row.on .lv-name i { color: var(--text); font-weight: 700; }
+
+@media (max-width: 860px) { .work { align-items: stretch; } .work > *, .w-centre > * { min-width: 0; width: 100%; } }

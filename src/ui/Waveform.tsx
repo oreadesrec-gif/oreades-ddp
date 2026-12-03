@@ -255,26 +255,53 @@ export function Waveform({ master }: { master: Master }) {
 
       // Track markers: a numbered flag, and the title when there is room
       const fh = roomy ? 18 : 15, fy = rulerH - fh - 3;
-      m.tracks.forEach((t, ti) => {
-        const x = X(t.index1);
-        if (x < -60 || x > W) return;
-        const current = ti === st.trackIndex;
-        g.fillStyle = C.edge; g.fillRect(x, fy, 1, H - fy);
+      let lastEnd = -Infinity;
+      const flag = (t: (typeof m.tracks)[number], current: boolean, x: number) => {
         const label = String(t.number).padStart(2, '0');
         g.font = `700 11.5px ${SANS}`;
         const tw = g.measureText(label).width + 10;
         g.fillStyle = current ? C.accent : C.flag; g.beginPath(); g.roundRect(x, fy, tw, fh, [0, 3, 3, 0]); g.fill();
         g.fillStyle = current ? C.accentInk : C.flagInk; g.fillText(label, x + 5, fy + fh / 2 + 0.5);
+        return tw;
+      };
+      const tw0 = 26; // approximate flag width, to decide whether one fits
+      m.tracks.forEach((t, ti) => {
+        const x = X(t.index1);
+        if (x < -60 || x > W) return;
+        const current = ti === st.trackIndex;
+        g.fillStyle = C.edge; g.fillRect(x, fy, 1, H - fy);
+        // When tracks are too close together, only every flag that fits is drawn (the current one always is, below).
+        if (current || x < lastEnd + 3) return;
+        const cx = X(m.tracks[st.trackIndex]?.index1 ?? -1e9);
+        if (cx > x - tw0 - 3 && cx < x + tw0 + 3) return;
+        const tw = flag(t, false, x);
+        lastEnd = x + tw;
         if (roomy && t.title) {
           const room = Math.min(W, X(t.end)) - (x + tw) - 14;
           if (room > 38) {
             let title = t.title;
-            g.font = `${current ? 600 : 500} 12.5px ${SANS}`;
+            g.font = `500 12.5px ${SANS}`;
             if (g.measureText(title).width > room) { while (title.length > 1 && g.measureText(title + '…').width > room) title = title.slice(0, -1); title += '…'; }
-            g.fillStyle = current ? C.head : C.text; g.fillText(title, Math.max(x, 0) + tw + 7, fy + fh / 2 + 0.5);
+            g.fillStyle = C.text; g.fillText(title, Math.max(x, 0) + tw + 7, fy + fh / 2 + 0.5);
           }
         }
       });
+      const cur = m.tracks[st.trackIndex];
+      if (cur) {
+        const x = X(cur.index1);
+        if (x > -60 && x <= W) {
+          const tw = flag(cur, true, x);
+          if (roomy && cur.title) {
+            const room = Math.min(W, X(cur.end)) - (x + tw) - 14;
+            if (room > 38) {
+              let title = cur.title;
+              g.font = `600 12.5px ${SANS}`;
+              if (g.measureText(title).width > room) { while (title.length > 1 && g.measureText(title + '…').width > room) title = title.slice(0, -1); title += '…'; }
+              g.fillStyle = C.head; g.fillText(title, Math.max(x, 0) + tw + 7, fy + fh / 2 + 0.5);
+            }
+          }
+        }
+      }
 
       // Playhead
       if (headX >= -2 && headX <= W + 2) {
