@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { actions, activeMaster, LOOKS, useStore, type Panel } from './state/store';
+import { actions, activeMaster, LOOKS, useStore } from './state/store';
 import { Scopes } from './ui/Scopes';
 import { ReviewPanel, statusOf } from './ui/ReviewPanel';
 import type { NamedBlob } from './core/ddp';
@@ -14,7 +14,6 @@ import { QcPanel } from './ui/QcPanel';
 import { AbPanel } from './ui/AbPanel';
 import { InfoPanel } from './ui/InfoPanel';
 import { Icon } from './ui/Icon';
-import { useMedia } from './ui/hooks';
 import { canPickFolder, named } from './ui/files';
 
 
@@ -40,19 +39,14 @@ async function fromDrop(dt: DataTransfer): Promise<NamedBlob[]> {
   return out;
 }
 
-const TABS: { id: Panel; label: string }[] = [
-  { id: 'tracks', label: 'Tracks' }, { id: 'review', label: 'Review' }, { id: 'scope', label: 'Scope' }, { id: 'meters', label: 'Meters' }, { id: 'qc', label: 'QC' }, { id: 'ab', label: 'A/B' }, { id: 'info', label: 'Info' },
-];
 
 export function App() {
   const master = useStore(activeMaster);
   const masters = useStore((s) => s.masters);
   const busy = useStore((s) => s.busy);
   const errors = useStore((s) => s.errors);
-  const panel = useStore((s) => s.panel);
   const trackIndex = useStore((s) => s.trackIndex);
   const playing = useStore((s) => s.playing);
-  const wide = useMedia('(min-width: 900px)');
   const fileRef = useRef<HTMLInputElement>(null), dirRef = useRef<HTMLInputElement>(null);
   const started = useRef(false);
   const artist = useStore((s) => s.artist);
@@ -122,7 +116,6 @@ export function App() {
     if (artist || !signedIn) return;
     void actions.importFiles(await fromDrop(e.dataTransfer));
   };
-  const scopesOn = useStore((s) => s.scopes);
   const look = useStore((s) => s.look);
   const nextLook = () => actions.setLook(LOOKS[(LOOKS.findIndex((l) => l.id === look) + 1) % LOOKS.length].id);
   const shares = useStore((s) => s.producer.shares);
@@ -140,9 +133,6 @@ export function App() {
     }
     return { key: 'approved', label: 'Valid DDP', title: 'The DDP fileset is complete and consistent. No checksum file was delivered with it.' };
   })();
-  const tabs = TABS.filter((t) => (t.id !== 'ab' || !artist || masters.length > 1) && (t.id !== 'scope' || !wide) && (t.id !== 'qc' || !artist)); // QC and its report are for the producer only
-  const shownRaw: Panel = wide && (panel === 'tracks' || panel === 'scope') ? (artist ? 'review' : 'meters') : panel;
-  const shown: Panel = tabs.some((t) => t.id === shownRaw) ? shownRaw : artist ? 'review' : 'meters';
 
   return (
     <div className={'app' + (drag ? ' dragging' : '')} onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false); }} onDrop={onDrop}>
@@ -218,47 +208,87 @@ export function App() {
         </main>
       ) : (
         <>
-          <section className="band card">
-            <div className="band-cover" style={{ '--h': ((master.album.title || master.name).length * 37) % 360 } as React.CSSProperties}>{(master.album.title || master.name).slice(0, 1).toUpperCase()}</div>
-            <div className="band-main">
-              <h2>{master.album.title || master.name}</h2>
-              <p>{[master.album.performer, master.kind === 'ddp' ? `${master.tracks.length} tracks` : master.file?.container, clock(master.source.frames / master.source.sampleRate), master.album.upc && `Barcode ${master.album.upc}`].filter(Boolean).join('  ·  ')}</p>
-            </div>
-            <div className="band-side">
-              {integrity && <span className={'badge b-' + integrity.key} title={integrity.title}><Icon name={integrity.key === 'bad' ? 'warn' : 'check'} size={14} /> {integrity.label}</span>}
-              {activeShare && !artist && <span className={'badge b-' + review.key}>{review.label}</span>}
-              {artist && <button className="btn solid" onClick={() => actions.setPanel('review')}><Icon name="check" size={16} /><span>Review and approve</span></button>}
-            </div>
-          </section>
-          <Waveform master={master} />
-          {wide && scopesOn && <Scopes layout="strip" />}
-          {!wide && (
-            <nav className="tabs" role="tablist">
-              {tabs.map((t) => <button key={t.id} role="tab" aria-selected={panel === t.id} className={panel === t.id ? 'on' : ''} onClick={() => actions.setPanel(t.id)}>{t.label}</button>)}
-            </nav>
-          )}
-          <main className="content">
-            {(wide || panel === 'tracks') && (
-              <div className="col col-tracks card">
-                <TrackList master={master} />
+          <div className="page">
+            <div className="pcol left">
+            <section className="card pcard o-album">
+              <div className="al-top">
+                <div className="band-cover" style={{ '--h': ((master.album.title || master.name).length * 37) % 360 } as React.CSSProperties}>{(master.album.title || master.name).slice(0, 1).toUpperCase()}</div>
+                <div className="min0"><h2>{master.album.title || master.name}</h2>{master.album.performer && <p className="muted">{master.album.performer}</p>}</div>
               </div>
-            )}
-            {(wide || panel !== 'tracks') && (
-              <div className="col col-side card">
-                {wide && (
-                  <nav className="tabs" role="tablist">
-                    {tabs.filter((t) => t.id !== 'tracks' && t.id !== 'scope').map((t) => <button key={t.id} role="tab" aria-selected={shown === t.id} className={shown === t.id ? 'on' : ''} onClick={() => actions.setPanel(t.id)}>{t.label}</button>)}
-                  </nav>
+              <dl className="facts">
+                {master.kind === 'ddp' && <><dt>Tracks</dt><dd>{master.tracks.length}</dd></>}
+                <dt>Total length</dt><dd className="mono">{clock(master.source.frames / master.source.sampleRate)}</dd>
+                {master.album.upc && <><dt>Barcode</dt><dd className="mono">{master.album.upc}</dd></>}
+                <dt>Format</dt><dd>{master.kind === 'ddp' ? `${master.ddp?.level || 'DDP'} · CD` : master.file?.container}</dd>
+                <dt>Audio</dt><dd>{fmtRate(master.source.sampleRate)} · {master.source.bitDepth}-bit{master.source.isFloat ? ' float' : ''}</dd>
+                {master.kind === 'ddp' && <><dt>CD-Text</dt><dd>{master.ddp?.hasCdText ? 'Included' : 'None'}</dd></>}
+              </dl>
+              {artist
+                ? <button className="btn solid big" onClick={() => document.getElementById('review')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Icon name="check" size={18} /> Review and approve</button>
+                : activeShare
+                  ? <div className="row"><span className={'badge b-' + review.key}>{review.label}</span><button className="btn ghost small" onClick={() => setProducerOpen(true)}><Icon name="copy" size={14} /> Artist link</button></div>
+                  : signedIn && <button className="btn solid" onClick={() => setProducerOpen(true)}><Icon name="share" size={16} /> Share with the artist</button>}
+            </section>
+
+            {integrity && (
+              <section className="card pcard o-integrity">
+                <header><h3>File integrity</h3></header>
+                <div className={'answer a-' + (integrity.key === 'bad' ? 'changes' : integrity.key)}><Icon name={integrity.key === 'bad' ? 'warn' : 'check'} size={18} /><div><strong>{integrity.label}</strong><span>{integrity.title}</span></div></div>
+                {master.ddp && (
+                  <ul className="files">
+                    {master.ddp.files.filter((f) => f.role !== 'Checksums (MD5)').map((f) => {
+                      const c = master.ddp!.checksums.find((x) => x.file.toUpperCase() === f.name.toUpperCase());
+                      const got = master.analysis?.md5?.[f.name.toUpperCase()];
+                      const st = !c ? null : got === undefined ? 'waiting' : got === c.expected ? 'approved' : 'bad';
+                      return <li key={f.name}><span className="min0"><span className="mono ellipsis">{f.name}</span><span className="fine">{f.role}</span></span>{st && <span className={'badge b-' + st}>{st === 'approved' ? 'match' : st === 'bad' ? 'mismatch' : '…'}</span>}</li>;
+                    })}
+                  </ul>
                 )}
-                {shown === 'review' && <ReviewPanel master={master} />}
-                {shown === 'scope' && <Scopes layout="stack" />}
-                {shown === 'meters' && <MetersPanel master={master} />}
-                {shown === 'qc' && !artist && <QcPanel master={master} />}
-                {shown === 'ab' && <AbPanel master={master} onOpen={artist ? undefined : open} />}
-                {shown === 'info' && <InfoPanel master={master} />}
-              </div>
+              </section>
             )}
-          </main>
+
+            {(!artist || masters.length > 1) && (
+              <details className="card pcard o-ab">
+                <summary><h3>A/B compare</h3><Icon name="chevron" size={16} /></summary>
+                <AbPanel master={master} onOpen={artist ? undefined : open} />
+              </details>
+            )}
+
+            </div>
+            <div className="pcol center">
+            <section className="card pcard o-wave">
+              <header><h3>Waveform</h3><span className="fine hide-s">Click to move · drag to scroll · pinch or Ctrl + wheel to zoom</span></header>
+              <Waveform master={master} />
+            </section>
+
+            <section className="card pcard o-tracks col-tracks">
+              <header><h3>Tracks</h3><span className="fine">{master.tracks.length} track{master.tracks.length === 1 ? '' : 's'} · {clock(master.source.frames / master.source.sampleRate)}</span></header>
+              <TrackList master={master} />
+              {master.kind === 'ddp' && <p className="fine pad">Start times are disc times (min:sec:frames, 75 frames per second). The arrow on a line plays the last seconds before that track.</p>}
+            </section>
+
+            {(artist || activeShare) && (
+              <section id="review" className="card pcard o-review">
+                <header><h3>{artist ? 'Your review' : 'Artist feedback'}</h3></header>
+                <ReviewPanel master={master} />
+              </section>
+            )}
+
+            {!artist && (
+              <section className="card pcard o-qc">
+                <header><h3>Quality control</h3><span className="fine">producer only</span></header>
+                <QcPanel master={master} />
+              </section>
+            )}
+
+            <details className="card pcard o-details">
+              <summary><h3>Technical details</h3><Icon name="chevron" size={16} /></summary>
+              <InfoPanel master={master} />
+            </details>
+
+            </div>
+            <Scopes levels={<MetersPanel master={master} compact />} />
+          </div>
           <Transport master={master} />
         </>
       )}

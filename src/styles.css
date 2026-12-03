@@ -434,3 +434,72 @@ button.t-trans:hover { background: var(--t16); color: var(--text); }
 @media (max-width: 899px) { .band { padding: 8px 10px; gap: 10px; } .band-cover { width: 40px; height: 40px; font-size: 19px; } .band-main h2 { font-size: 18px; } .band-side .btn span { display: none; } .wave-main { height: clamp(96px, 15vh, 160px); } }
 @media (min-width: 900px) { .wave-main { height: clamp(120px, 20vh, 220px); } }
 @media (max-width: 899px) { .wave-tools button.hide-s { display: none; } }
+
+/* ===================================================================== */
+/* Page layout: everything visible, in titled cards (no tabs)             */
+/* ===================================================================== */
+.app { height: auto; min-height: 100dvh; }
+.page { display: grid; gap: var(--gap); align-items: start; grid-template-columns: 300px minmax(0, 1fr) 372px; }
+.pcol { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+@media (max-width: 1180px) {
+  /* Two columns: album facts and integrity side by side on top, instruments on the right */
+  .page { grid-template-columns: minmax(0, 1fr) 340px; }
+  .pcol.left { grid-column: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; }
+  .pcol.center { grid-column: 1; }
+  .pcol.right { grid-column: 2; grid-row: 1 / span 2; }
+}
+@media (max-width: 820px) {
+  /* One column, in the order an artist needs: album, listen, tracks, answer, then the instruments */
+  .page { display: flex; flex-direction: column; align-items: stretch; }
+  .page .pcol, .page .pcol.left { display: contents; }
+  .o-album { order: 1; } .o-wave { order: 2; } .o-tracks { order: 3; } .o-review { order: 4; } .o-levels { order: 5; } .o-phase { order: 6; }
+  .o-spectrum { order: 7; } .o-integrity { order: 8; } .o-qc { order: 9; } .o-ab { order: 10; } .o-details { order: 11; }
+}
+.pcard { padding: 0 0 4px; min-width: 0; overflow: hidden; }
+.pcard > header, .pcard > summary { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 13px 16px 9px; }
+.pcard h3 { font-family: var(--display); font-weight: var(--display-weight); font-size: 18px; letter-spacing: -.01em; }
+.pcard > summary { cursor: pointer; list-style: none; align-items: center; }
+.pcard > summary::-webkit-details-marker { display: none; }
+.pcard > summary svg { transition: transform .15s; color: var(--muted); }
+details[open].pcard > summary svg { transform: rotate(180deg); }
+.pcard .panel-body { padding: 4px 16px 16px; }
+.pad { padding: 4px 16px 12px; }
+/* Album card */
+.o-album { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+.al-top { display: flex; gap: 14px; align-items: center; }
+.al-top .band-cover { width: 72px; height: 72px; font-size: 32px; border-radius: 14px; }
+.al-top h2 { font-family: var(--display); font-weight: var(--display-weight); font-size: 23px; line-height: 1.12; letter-spacing: -.015em; overflow-wrap: anywhere; }
+.facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 13.5px; }
+.facts dt { color: var(--muted); } .facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.o-album .btn { width: 100%; }
+.o-album .row .btn { width: auto; margin-left: auto; }
+/* Integrity */
+.o-integrity .answer { margin: 0 16px 10px; }
+.files { list-style: none; margin: 0; padding: 0 16px 10px; display: flex; flex-direction: column; }
+.files li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 12.5px; }
+/* Waveform inside its card */
+.o-wave .wave { border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+.o-wave .wave-main { height: 210px; }
+.wave-canvas { touch-action: pan-y; }
+.o-tracks .tracks { padding: 0 8px 6px; }
+.o-tracks .thead { background: transparent; position: static; }
+/* Instrument cards */
+.o-levels .meter-switch { align-self: center; }
+.o-levels .vu-faces { height: 132px; margin: 0 14px 12px; flex: none; }
+.o-levels .panel-body { padding: 0 14px 14px; }
+.gonio-box { height: 230px; margin: 0 14px; border-radius: 14px; overflow: hidden; background: var(--scope-bg); border: 1px solid var(--line2); box-shadow: inset 0 0 40px rgba(0,0,0,.45); }
+.spectrum-box { height: 170px; margin: 0 14px 12px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line2); box-shadow: inset 0 0 40px rgba(0,0,0,.45); }
+.gonio-box canvas, .spectrum-box canvas { width: 100%; height: 100%; display: block; }
+.o-phase .corr { border-top: 0; padding: 10px 16px 4px; }
+/* Transport stays within reach while the page scrolls */
+.transport { position: sticky; bottom: calc(env(safe-area-inset-bottom) + var(--gap)); z-index: 10; margin-top: auto; backdrop-filter: blur(18px); background: linear-gradient(180deg, var(--t7), var(--t4)), color-mix(in srgb, var(--surface) 92%, transparent); }
+@media (max-width: 899px) { .o-wave .wave-main { height: 150px; } .al-top .band-cover { width: 56px; height: 56px; font-size: 25px; } .al-top h2 { font-size: 20px; } .gonio-box { height: 210px; } }
+
+.vu-faces canvas { width: 100%; height: 100%; display: block; }
+.o-levels .vu-faces { display: grid; }
+/* Phones: a compact one-line player, so it does not cover the page */
+@media (max-width: 820px) {
+  .transport { grid-template-areas: 'info main'; padding: 8px 14px; }
+  .tp-side { display: none; }
+  .tp-play { width: 50px; height: 50px; } .tp-btn { width: 40px; height: 40px; }
+}

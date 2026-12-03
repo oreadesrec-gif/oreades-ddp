@@ -57,7 +57,6 @@ export function Waveform({ master }: { master: Master }) {
   const playing = useStore((s) => s.playing);
   const side = useStore((s) => s.side);
   const hasB = useStore((s) => !!s.compareId);
-  const scopesOn = useStore((s) => s.scopes);
   const wave = master.analysis?.wave;
   const mips = useMemo(() => (wave ? buildMips(wave) : null), [wave]);
   const mipsRef = useRef(mips);
@@ -330,11 +329,12 @@ export function Waveform({ master }: { master: Master }) {
       }
     };
     const wheel = (e: WheelEvent) => {
-      e.preventDefault();
       const v = view.current;
-      if (e.ctrlKey || e.metaKey || (!e.shiftKey && Math.abs(e.deltaY) > Math.abs(e.deltaX))) {
-        zoomAt(Math.exp(e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)), rel(e)); v.follow = false;
-      } else { v.left += (e.deltaX || e.deltaY) * v.fpp; v.follow = false; clampView(); }
+      if (e.ctrlKey || e.metaKey) {            // pinch on a trackpad, or Ctrl/Cmd + wheel: zoom
+        e.preventDefault(); zoomAt(Math.exp(e.deltaY * 0.01), rel(e)); v.follow = false;
+      } else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { // sideways: scroll the waveform
+        e.preventDefault(); v.left += (e.deltaX || e.deltaY) * v.fpp; v.follow = false; clampView();
+      }                                        // plain vertical wheel: let the page scroll
     };
     main.addEventListener('pointerdown', down); main.addEventListener('pointermove', move);
     main.addEventListener('pointerup', up); main.addEventListener('pointercancel', up);
@@ -393,7 +393,6 @@ export function Waveform({ master }: { master: Master }) {
           <button onClick={() => zoomAt(0.5)} title="Zoom in (+)" aria-label="Zoom in"><Icon name="plus" /></button>
           <button onClick={fitTrack} title="Fit current track" className="txt">Track</button>
           <button onClick={fitAll} title="Fit whole master (0)" className="txt">All</button>
-          <button onClick={actions.toggleScopes} title="Show or hide the live instruments" className={'txt hide-s' + (scopesOn ? ' on' : '')}>Scopes</button>
         </div>
       </div>
       <canvas ref={overRef} className="wave-overview" aria-label="Overview" />

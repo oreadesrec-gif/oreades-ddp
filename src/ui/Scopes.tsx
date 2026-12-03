@@ -162,7 +162,7 @@ function drawBars(c: HTMLCanvasElement, t: Theme, rows: BarRow[], sc: BarScale) 
 const dbOf = (v: number) => (v > 1e-7 ? 20 * Math.log10(v) : -120);
 const fmt1 = (v: number) => (v < -99 ? '-∞' : v.toFixed(1));
 
-export function Scopes({ layout }: { layout: 'strip' | 'stack' }) {
+export function Scopes({ levels }: { levels?: React.ReactNode }) {
   const root = useRef<HTMLDivElement>(null);
   const vuL = useRef<HTMLCanvasElement>(null), vuR = useRef<HTMLCanvasElement>(null);
   const gon = useRef<HTMLCanvasElement>(null), spec = useRef<HTMLCanvasElement>(null);
@@ -333,27 +333,35 @@ export function Scopes({ layout }: { layout: 'strip' | 'stack' }) {
   }, []);
 
   return (
-    <div ref={root} className={'scopes ' + layout}>
-      <div className="scope vu">
-        <div className="meter-switch" role="group" aria-label="Meter type">
-          {MODES.map((m) => <button key={m.id} className={mode === m.id ? 'on' : ''} title={m.title} onClick={() => pick(m.id)}>{m.label}</button>)}
-        </div>
+    <div ref={root} className="pcol right">
+      <section className="card pcard o-levels">
+        <header><h3>Levels</h3>
+          <div className="meter-switch" role="group" aria-label="Meter type">
+            {MODES.map((m) => <button key={m.id} className={mode === m.id ? 'on' : ''} title={m.title} onClick={() => pick(m.id)}>{m.label}</button>)}
+          </div>
+        </header>
         <div className={'vu-faces' + (mode === 'vu' ? '' : ' single')} title={mode === 'vu' ? 'Click to change the reference level' : undefined}>
           {mode === 'vu'
             ? <><canvas ref={vuL} aria-label="VU meter, left channel" /><canvas ref={vuR} aria-label="VU meter, right channel" /></>
             : <canvas ref={bars} aria-label={mode === 'peak' ? 'Peak and RMS meters' : 'Loudness meters'} />}
         </div>
-      </div>
-      <div className="scope gonio">
-        <canvas ref={gon} aria-label="Goniometer (stereo phase scope)" />
+        {levels}
+      </section>
+      <section className="card pcard o-phase">
+        <header><h3>Phase</h3><span className="fine">stereo image and mono compatibility</span></header>
+        <div className="gonio-box"><canvas ref={gon} aria-label="Goniometer (stereo phase scope)" /></div>
         <div className="corr" title="Phase correlation: +1 mono compatible, 0 wide, negative = out of phase">
           <span className="c-l mono">−1</span>
           <span className="c-track"><span ref={corrBar} className="c-bar" /><i /></span>
           <span className="c-l mono">+1</span>
           <span ref={corrVal} className="c-val mono">+0.00</span>
         </div>
-      </div>
-      <div className="scope spectrum"><canvas ref={spec} aria-label="Spectrum analyser" /></div>
+        <p className="fine pad">Near +1: mono compatible. Around 0: very wide. Below 0 for long: phase problem.</p>
+      </section>
+      <section className="card pcard o-spectrum">
+        <header><h3>Spectrum</h3><span className="fine">20 Hz – 20 kHz</span></header>
+        <div className="spectrum-box"><canvas ref={spec} aria-label="Spectrum analyser" /></div>
+      </section>
     </div>
   );
 }

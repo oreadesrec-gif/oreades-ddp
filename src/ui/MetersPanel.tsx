@@ -18,7 +18,7 @@ function Readout({ label, value, unit, hint, tone }: { label: string; value: str
   );
 }
 
-export function MetersPanel({ master }: { master: Master }) {
+export function MetersPanel({ master, compact }: { master: Master; compact?: boolean }) {
   const metering = useStore((s) => s.metering);
   const scope = useStore((s) => s.meterScope);
   const trackIndex = useStore((s) => s.trackIndex);
@@ -95,11 +95,11 @@ export function MetersPanel({ master }: { master: Master }) {
             <Readout label="Max short-term" value={fmtDb(m.maxShortTerm)} unit="LUFS" hint="3 s window" />
             <Readout label="PLR" value={Number.isFinite(m.integrated) ? (m.truePeak - m.integrated).toFixed(1) : '—'} unit="LU" hint="Peak-to-loudness ratio: true peak minus integrated loudness. Higher means more dynamic." />
           </div>
-          <div className="live">
+          {!compact && <div className="live">
             <div className="bar-row"><span className="b-label">Momentary</span><span className="bar"><span ref={mBar} /></span><span className="b-val mono"><span ref={mVal}>-∞</span> <i>LUFS</i></span></div>
             <div className="bar-row"><span className="b-label">Short-term</span><span className="bar"><span ref={sBar} /></span><span className="b-val mono"><span ref={sVal}>-∞</span> <i>LUFS</i></span></div>
             <div className="bar-scale mono">{[-36, -24, -18, -12, -6, 0].map((v) => <span key={v} style={{ left: pct(v) }}>{v}</span>)}</div>
-          </div>
+          </div>}
           {graph && (
             <div className="graph" title="Short-term loudness over time">
               <svg viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -111,7 +111,7 @@ export function MetersPanel({ master }: { master: Master }) {
               <span className="g-cap">Short-term loudness · dashed line = integrated</span>
             </div>
           )}
-          {all && (
+          {all && !compact && (
             <table className="mtable mono">
               <thead><tr><th>#</th><th>LUFS-I</th><th>LRA</th><th>dBTP</th><th>dBFS</th></tr></thead>
               <tbody>
