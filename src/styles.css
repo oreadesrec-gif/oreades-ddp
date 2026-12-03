@@ -1337,3 +1337,24 @@ body { font-size: 15px; }
 .transport { background: linear-gradient(180deg, var(--tp-bg), var(--tp-bg2)); border-top: 1px solid var(--tp-line); box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 -16px 36px var(--shadow); backdrop-filter: none; }
 .transport .tp-label, .transport .tp-abs { color: var(--tp-muted); }
 .tp-progress { background: var(--scope-bg); height: 4px; top: -3px; }
+/* Player bar: every read-out and control says what it is */
+.transport .tp-label { font: 600 11px var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--tp-muted); white-space: nowrap; }
+.tp-track { max-width: 300px; } .tp-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 15.5px; }
+.tp-time { gap: 1px; }
+.tp-clockrow { display: flex; align-items: baseline; gap: 8px; }
+.tp-clock { font-size: 30px; line-height: 1.05; }
+.tp-len { font-size: 15px; color: var(--tp-muted); }
+.transport .tp-abs { font-size: 12.5px; color: var(--tp-muted); } .tp-abs .mono { color: var(--text); }
+.tp-mini { display: none; }
+.tp-ctl { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+.tp-ctl .seg button { text-transform: none; letter-spacing: .01em; font-size: 13px; font-weight: 600; padding: 0 12px; }
+.tp-vol { color: var(--text); } .tp-volrow { display: flex; align-items: center; gap: 6px; height: 32px; } .tp-vol b { font-weight: 600; color: var(--text); margin-left: 4px; }
+.tp-info { gap: 28px; }
+@media (max-width: 1240px) { .tp-ctl .tp-label { display: none; } .tp-track { max-width: 220px; } }
+@media (max-width: 860px) { .tp-mini { display: inline; } .tp-clock { font-size: 26px; } }
+
+/* Timeline: a soft graphite ground instead of near-black; one calm tone for what is still to play, one warm tone for what has played */
+:root, [data-theme='ink'] { --tl-bg: #2b2c32; --tl-wave: #5d5e68; --tl-wave-body: #8d8e98; --tl-played: #a9624f; --tl-played-body: #e07a5f; --tl-grid: rgba(255,255,255,.07); --tl-pause: rgba(0,0,0,.2); --tl-text: #c2c0b9; }
+[data-theme='paper'] { --tl-bg: #f3f1ea; --tl-wave: #c3bfb4; --tl-wave-body: #98948a; --tl-played: #dc9c88; --tl-played-body: #b84327; --tl-grid: rgba(0,0,0,.08); --tl-pause: rgba(0,0,0,.07); --tl-text: #55534c; }
+.strip .wave { background: var(--tl-bg); }
+@media (max-width: 1240px) and (min-width: 861px) { .tp-side { flex-wrap: nowrap; } .tp-vol input { width: 64px; } .tp-ctl .seg button { padding: 0 8px; } .tp-info { gap: 16px; } }

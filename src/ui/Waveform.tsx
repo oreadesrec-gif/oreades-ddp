@@ -33,8 +33,8 @@ export function buildMips(w: Wave): Mip[] {
 const C = { bg: '', env: '', body: '', pEnv: '', pBody: '', head: '', edge: '', pause: '', grid: '', text: '', clip: '', flag: '', flagInk: '', accent: '', accentInk: '' };
 function readColors() {
   const cs = getComputedStyle(document.documentElement), v = (n: string) => cs.getPropertyValue(n).trim();
-  C.bg = v('--scope-bg'); C.env = v('--wave'); C.body = v('--wave-body'); C.pEnv = v('--played'); C.pBody = v('--played-body');
-  C.head = v('--text'); C.edge = v('--edge'); C.grid = v('--scope-grid'); C.pause = v('--scope-grid'); C.text = v('--scope-text');
+  C.bg = v('--tl-bg'); C.env = v('--tl-wave'); C.body = v('--tl-wave-body'); C.pEnv = v('--tl-played'); C.pBody = v('--tl-played-body');
+  C.head = v('--text'); C.edge = v('--edge'); C.grid = v('--tl-grid'); C.pause = v('--tl-pause'); C.text = v('--tl-text');
   C.clip = v('--bad'); C.flag = v('--sel'); C.flagInk = v('--sel-ink'); C.accent = v('--accent'); C.accentInk = v('--accent-ink');
 }
 const STEPS = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1200];
