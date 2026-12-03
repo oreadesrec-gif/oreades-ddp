@@ -1449,3 +1449,6 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 7px; border: 1px soli
 .slip { --faint: #5a5448; }
 .slip .tn-time { color: #9a3922; }
 .wave-side { left: 52px; }
+/* The header and its menus sit above the page (the disc's shadow made it a layer of its own) */
+.top { position: relative; z-index: 30; }
+@media (max-width: 860px) { .menu { position: fixed; left: 12px; right: 12px; top: 60px; width: auto; } }
