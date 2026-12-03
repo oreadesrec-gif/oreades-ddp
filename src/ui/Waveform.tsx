@@ -629,16 +629,28 @@ export function Waveform({ master, fold }: { master: Master; fold?: Fold }) {
           const label = (i: number, lead: boolean, minX: number): number => {
             const c = cl[i], t = m.tracks[i];
             const x0 = X(c.a), x1 = X(c.b);
-            if (x1 < 14 || x0 > W) return minX;
-            const lx = Math.max(x0, 0) + 6;
+            if (x1 < (lead ? 0 : 14) || x0 > W) return minX;
             g.font = numFont;
             const num = String(t.number).padStart(2, '0'), nw = g.measureText(num).width;
-            if (!lead && lx < minX) return minX;
-            if (!lead && curBox && lx < curBox[1] + 5 && lx + nw > curBox[0] - 5) return minX;
+            const cx0 = Math.max(x0, 0), cx1 = Math.min(W, x1);
+            let lx = cx0 + 6, pill = false;
+            if (lead) {
+              // The current track always shows its number: on its own accent ground when its clip is too narrow to hold it
+              lx = Math.max(6, Math.min(lx, W - nw - 6));
+              pill = cx1 - cx0 < nw + 12;
+              if (pill) { g.fillStyle = C.accent; g.beginPath(); g.roundRect(lx - 5.5, hy + 2, nw + 11, headH - 4, 2); g.fill(); }
+            } else {
+              // Place taken by the label before: move right when this clip has the room, otherwise leave this number out
+              if (lx < minX) { if (minX + nw + 8 <= cx1) lx = minX; else return minX; }
+              if (curBox && lx < curBox[1] + 5 && lx + nw > curBox[0] - 5) {
+                const after = curBox[1] + 7;
+                if (after >= minX && after + nw + 8 <= cx1) lx = after; else return minX;
+              }
+            }
             g.fillStyle = lead ? C.accentInk : C.flagInk;
             g.fillText(num, lx, hy + headH / 2 + 0.5);
             let end = lx + nw;
-            const room = Math.min(W, x1) - end - 14;
+            const room = cx1 - end - 14;
             if (t.title && room > 34) {
               g.font = lead ? `600 12px ${SANS}` : titleFont;
               const shown = elide(g, t.title, room);
@@ -646,7 +658,7 @@ export function Waveform({ master, fold }: { master: Master; fold?: Fold }) {
               end += 7 + g.measureText(shown).width;
             }
             labelHits.push({ i, x: lx, w: end - lx });
-            if (lead) curBox = [lx, end];
+            if (lead) curBox = pill ? [lx - 5.5, lx + nw + 5.5] : [lx, end];
             return end + 6;
           };
           if (cl[cur]) label(cur, true, -Infinity);
