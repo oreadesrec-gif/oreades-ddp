@@ -93,7 +93,7 @@ export function Disc({ master }: { master: Master }) {
       }
       // Track boundaries and numbers
       const n = master.tracks.length, every = n > 60 ? 10 : n > 30 ? 5 : n > 18 ? 2 : 1;
-      g.font = `500 ${n > 30 ? 9 : 10.5}px 'Geist Mono Variable', ui-monospace, monospace`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `500 ${n > 30 ? 9 : 10.5}px 'Instrument Sans Variable', system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
       master.tracks.forEach((t, i) => {
         const a = A(t.index1), co = Math.cos(a), si = Math.sin(a);
         g.strokeStyle = v('--scope-text'); g.lineWidth = 1;

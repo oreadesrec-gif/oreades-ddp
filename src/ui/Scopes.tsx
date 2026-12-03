@@ -74,7 +74,7 @@ function drawVu(c: HTMLCanvasElement, t: Theme, db: number, label: string, peak:
   g.beginPath(); g.arc(cx, cy, R, ang(0), ang(vuFrac(0))); g.stroke();
   g.strokeStyle = t.red; g.lineWidth = 4;
   g.beginPath(); g.arc(cx, cy, R - 1.5, ang(vuFrac(0)), ang(1)); g.stroke();
-  g.font = `600 ${Math.max(8, h * 0.085)}px 'Geist Mono Variable', ui-monospace, monospace`;
+  g.font = `600 ${Math.max(8, h * 0.085)}px 'Instrument Sans Variable', system-ui, sans-serif`;
   g.textAlign = 'center'; g.textBaseline = 'middle';
   for (const m of VU_MARKS) {
     const a = ang(vuFrac(m)), major = m === -20 || m === -10 || m === -5 || m === 0 || m === 3 || m === -3;
@@ -92,9 +92,9 @@ function drawVu(c: HTMLCanvasElement, t: Theme, db: number, label: string, peak:
   g.globalAlpha = 0.35;
   for (const sx of [9, w - 9]) { g.beginPath(); g.arc(sx, 9, 2.2, 0, Math.PI * 2); g.fill(); }
   g.globalAlpha = 1;
-  g.textAlign = 'left'; g.font = `600 ${Math.max(9, h * 0.085)}px 'Geist Mono Variable', ui-monospace, monospace`;
+  g.textAlign = 'left'; g.font = `600 ${Math.max(9, h * 0.085)}px 'Instrument Sans Variable', system-ui, sans-serif`;
   g.fillText(label, 10, h - 12);
-  g.textAlign = 'center'; g.globalAlpha = 0.6; g.font = `${Math.max(8, h * 0.07)}px 'Geist Mono Variable', ui-monospace, monospace`;
+  g.textAlign = 'center'; g.globalAlpha = 0.6; g.font = `${Math.max(8, h * 0.07)}px 'Instrument Sans Variable', system-ui, sans-serif`;
   g.fillText(w > 190 ? `0 VU = ${ref} dBFS` : `${ref} dBFS`, cx, h - 12); g.globalAlpha = 1;
   // Peak lamp
   g.beginPath(); g.arc(w - 15, h - 13, 4, 0, Math.PI * 2);
@@ -126,7 +126,7 @@ function drawBars(c: HTMLCanvasElement, t: Theme, rows: BarRow[], sc: BarScale) 
   const X = (db: number) => x0 + Math.max(0, Math.min(1, (db - sc.lo) / (sc.hi - sc.lo))) * (x1 - x0);
   const rowH = (bottom - top) / rows.length, barH = Math.min(16, rowH * 0.46);
   g.textBaseline = 'middle';
-  g.font = `${Math.max(8, Math.min(10, h * 0.075))}px 'Geist Mono Variable', ui-monospace, monospace`;
+  g.font = `${Math.max(8, Math.min(10, h * 0.075))}px 'Instrument Sans Variable', system-ui, sans-serif`;
   // Scale
   g.textAlign = 'center';
   for (const tk of sc.ticks) {
@@ -137,7 +137,7 @@ function drawBars(c: HTMLCanvasElement, t: Theme, rows: BarRow[], sc: BarScale) 
   g.textAlign = 'right'; g.globalAlpha = 0.6; g.fillStyle = t.ink; g.fillText(sc.unit, w - 8, h - 10); g.globalAlpha = 1;
   rows.forEach((r, i) => {
     const cy = top + rowH * (i + 0.5), y = cy - barH / 2;
-    g.fillStyle = t.ink; g.textAlign = 'left'; g.font = `600 ${Math.max(9, h * 0.085)}px 'Geist Mono Variable', ui-monospace, monospace`;
+    g.fillStyle = t.ink; g.textAlign = 'left'; g.font = `600 ${Math.max(9, h * 0.085)}px 'Instrument Sans Variable', system-ui, sans-serif`;
     g.fillText(r.label, 10, cy);
     g.globalAlpha = 0.14; g.fillStyle = t.ink; g.beginPath(); g.roundRect(x0, y, x1 - x0, barH, 3); g.fill(); g.globalAlpha = 1;
     const xv = X(r.value), xr = X(sc.red);
@@ -147,13 +147,13 @@ function drawBars(c: HTMLCanvasElement, t: Theme, rows: BarRow[], sc: BarScale) 
     }
     if (r.inner !== undefined && X(r.inner) > x0) { g.globalAlpha = 0.45; g.fillStyle = t.face; g.fillRect(x0 + 1, cy - 1.5, X(r.inner) - x0 - 1, 3); g.globalAlpha = 1; }
     if (r.hold !== undefined && r.hold > sc.lo) { g.fillStyle = r.hold >= sc.red ? t.red : t.ink; g.fillRect(X(r.hold) - 1, y - 2, 2, barH + 4); }
-    g.fillStyle = t.ink; g.textAlign = 'right'; g.font = `600 ${Math.max(10, h * 0.095)}px 'Geist Mono Variable', ui-monospace, monospace`;
+    g.fillStyle = t.ink; g.textAlign = 'right'; g.font = `600 ${Math.max(10, h * 0.095)}px 'Instrument Sans Variable', system-ui, sans-serif`;
     g.fillText(r.text, w - 8, cy);
   });
   if (sc.mark !== undefined && Number.isFinite(sc.mark)) {
     const x = X(sc.mark);
     g.fillStyle = t.red; g.fillRect(x - 0.75, top - 6, 1.5, bottom - top + 8);
-    g.font = "600 8px 'Geist Mono Variable', ui-monospace, monospace"; g.textAlign = 'center'; g.fillText(sc.markLabel ?? '', x, 6);
+    g.font = "600 8px 'Instrument Sans Variable', system-ui, sans-serif"; g.textAlign = 'center'; g.fillText(sc.markLabel ?? '', x, 6);
   }
   const gl = g.createLinearGradient(0, 0, 0, h * 0.6);
   gl.addColorStop(0, 'rgba(255,255,255,0.14)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
@@ -255,7 +255,7 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
         g.moveTo(cx - rad * 0.7, cy - rad * 0.7); g.lineTo(cx + rad * 0.7, cy + rad * 0.7);
         g.moveTo(cx + rad * 0.7, cy - rad * 0.7); g.lineTo(cx - rad * 0.7, cy + rad * 0.7);
         g.stroke();
-        g.fillStyle = theme.text; g.font = "9px 'Geist Mono Variable', ui-monospace, monospace"; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = theme.text; g.font = "9px 'Instrument Sans Variable', system-ui, sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText('L', cx - rad * 0.7 - 6, cy - rad * 0.7 - 5); g.fillText('R', cx + rad * 0.7 + 6, cy - rad * 0.7 - 5);
         g.fillText('M', cx, 7); g.fillText('S', w - 8, cy);
         if (live) {
@@ -304,7 +304,7 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
         }
         g.clearRect(0, 0, w, h);
         g.fillStyle = theme.bg; g.beginPath(); g.roundRect(0, 0, w, h, 12); g.fill();
-        g.font = "9px 'Geist Mono Variable', ui-monospace, monospace"; g.textBaseline = 'alphabetic'; g.textAlign = 'center';
+        g.font = "9px 'Instrument Sans Variable', system-ui, sans-serif"; g.textBaseline = 'alphabetic'; g.textAlign = 'center';
         for (const f of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) {
           if (f > F1) continue;
           const x = (Math.log(f / F0) / Math.log(F1 / F0)) * w;

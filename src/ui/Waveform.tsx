@@ -224,7 +224,7 @@ export function Waveform({ master }: { master: Master }) {
       }
 
       // Ruler
-      g.font = "10px 'Geist Mono Variable', ui-monospace, Menlo, monospace";
+      g.font = "10px 'Instrument Sans Variable', system-ui, sans-serif";
       g.textBaseline = 'middle';
       const step = STEPS.find((s) => (s * sr) / v.fpp >= 84) ?? 1200;
       const t0 = Math.ceil((v.left / sr + absOffset) / step) * step;
@@ -236,7 +236,7 @@ export function Waveform({ master }: { master: Master }) {
       }
 
       // Track markers
-      g.font = "600 10px 'Geist Mono Variable', ui-monospace, monospace";
+      g.font = "600 10px 'Instrument Sans Variable', system-ui, sans-serif";
       for (const t of m.tracks) {
         const x = X(t.index1);
         if (x < -40 || x > W) continue;
@@ -254,7 +254,7 @@ export function Waveform({ master }: { master: Master }) {
       }
 
       if (!mp && !(useRaw && raw.current.data.length)) {
-        g.fillStyle = C.text; g.font = "13px 'Geist Variable', system-ui, sans-serif"; g.textAlign = 'center';
+        g.fillStyle = C.text; g.font = "13px 'Instrument Sans Variable', system-ui, sans-serif"; g.textAlign = 'center';
         const p = m.analysisProgress;
         g.fillText(m.analysisError ? 'Analysis failed' : `Analysing audio${p !== undefined ? ` · ${Math.round(p * 100)}%` : '…'}`, W / 2, rulerH + laneH);
         g.textAlign = 'start';

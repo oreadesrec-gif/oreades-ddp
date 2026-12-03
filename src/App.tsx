@@ -257,8 +257,6 @@ export function App() {
                 <header className="sec"><h2>Tracks</h2><span className="fine">Tap a title to play it</span></header>
                 <TrackList master={master} />
                 {master.kind === 'ddp' && <p className="fine foot">“Starts at” is the position on the disc, in minutes:seconds:frames (75 frames per second). “Pause before” is the silence the listener hears before the track.</p>}
-                <header className="sec lv-sec"><h2>Levels, track by track</h2></header>
-                <TrackMeasures master={master} />
               </section>
               <div className="side">
                 {(artist || activeShare) && (
@@ -266,6 +264,12 @@ export function App() {
                     <h2>{artist ? 'Approval' : 'Artist feedback'}</h2>
                     <ReviewPanel master={master} />
                   </section>
+                )}
+                {master.tracks.length > 1 && (
+                  <details className="fold">
+                    <summary><h2>Levels, track by track</h2><Icon name="chevron" size={16} /></summary>
+                    <TrackMeasures master={master} />
+                  </details>
                 )}
                 {!artist && (
                   <details className="fold">
