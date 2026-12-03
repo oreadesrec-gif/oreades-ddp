@@ -29,14 +29,14 @@ function buildMips(w: Wave): Mip[] {
 }
 
 const C = {
-  bg: '#0b0d14', lane: 'rgba(255,255,255,0.02)', wave: 'rgba(150,165,205,0.30)', played: '#7fd4ff', head: '#ffffff',
-  marker: 'rgba(255,255,255,0.42)', pause: 'rgba(140,125,255,0.09)', grid: 'rgba(255,255,255,0.055)',
-  text: 'rgba(205,212,235,0.55)', clip: '#ff5d6c',
+  bg: '#0e0e0f', lane: 'rgba(255,255,255,0.018)', wave: 'rgba(200,192,176,0.26)', played: '#c4a878', head: '#f6f1e6',
+  marker: 'rgba(241,239,234,0.38)', pause: 'rgba(196,168,120,0.07)', grid: 'rgba(235,225,205,0.05)',
+  text: 'rgba(215,208,195,0.5)', clip: '#e0776f',
 };
-/** Signature gradient of the app, left to right across a canvas. */
+/** Played part of the waveform: one hue, slightly lighter towards the playhead side. */
 function brand(g: CanvasRenderingContext2D, w: number): CanvasGradient {
   const gr = g.createLinearGradient(0, 0, Math.max(1, w), 0);
-  gr.addColorStop(0, '#9b8cff'); gr.addColorStop(0.5, '#5cc8ff'); gr.addColorStop(1, '#5ef0c8');
+  gr.addColorStop(0, '#b3935f'); gr.addColorStop(1, '#dccbaa');
   return gr;
 }
 const STEPS = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1200];
@@ -243,13 +243,13 @@ export function Waveform({ master }: { master: Master }) {
         g.fillStyle = C.marker; g.fillRect(x, rulerH - 8, 1, H - rulerH + 8);
         const label = String(t.number).padStart(2, '0');
         const tw = g.measureText(label).width + 8;
-        g.fillStyle = t.index1 <= pos ? '#cfd6ff' : 'rgba(255,255,255,0.82)'; g.beginPath(); g.roundRect(x, rulerH - 9, tw, 14, [0, 4, 4, 0]); g.fill();
+        g.fillStyle = t.index1 <= pos ? '#dccbaa' : 'rgba(241,239,234,0.8)'; g.beginPath(); g.roundRect(x, rulerH - 9, tw, 14, [0, 4, 4, 0]); g.fill();
         g.fillStyle = '#0a0a0b'; g.fillText(label, x + 4, rulerH - 1.5);
       }
 
       // Playhead
       if (headX >= 0 && headX <= W) {
-        g.fillStyle = 'rgba(120,200,255,0.16)'; g.fillRect(Math.round(headX) - 3, 0, 7, H);
+        g.fillStyle = 'rgba(220,203,170,0.12)'; g.fillRect(Math.round(headX) - 3, 0, 7, H);
         g.fillStyle = C.head; g.fillRect(Math.round(headX), 0, 1.5, H);
       }
 
@@ -278,12 +278,12 @@ export function Waveform({ master }: { master: Master }) {
           const hgt = Math.max(1, (pk / 32767) * (OH - 6));
           (x < hx ? p1 : p2).rect(x, (OH - hgt) / 2, 1, hgt);
         }
-        o.fillStyle = 'rgba(150,165,205,0.28)'; o.fill(p2); o.fillStyle = brand(o, OW); o.fill(p1);
+        o.fillStyle = 'rgba(200,192,176,0.24)'; o.fill(p2); o.fillStyle = brand(o, OW); o.fill(p1);
       }
       for (const t of m.tracks) { o.fillStyle = 'rgba(255,255,255,0.28)'; o.fillRect((t.index1 / frames) * OW, 0, 1, OH); }
       const vx = (v.left / frames) * OW, vw = Math.max(3, ((W * v.fpp) / frames) * OW);
       if (vw < OW - 1) {
-        o.fillStyle = 'rgba(140,150,255,0.16)'; o.fillRect(vx, 0, vw, OH);
+        o.fillStyle = 'rgba(235,225,205,0.10)'; o.fillRect(vx, 0, vw, OH);
         o.strokeStyle = 'rgba(255,255,255,0.55)'; o.lineWidth = 1; o.strokeRect(vx + 0.5, 0.5, vw - 1, OH - 1);
       }
       o.fillStyle = C.head; o.fillRect((pos / frames) * OW, 0, 1, OH);
