@@ -131,29 +131,44 @@ export function MetersPanel({ master, compact, rack }: { master: Master; compact
   );
 }
 
-/** Per-track measurements, kept apart from the tracklist. */
+/** Per-track levels as a chart: how loud each track is, next to the album average. */
 export function TrackMeasures({ master }: { master: Master }) {
   const metering = useStore((s) => s.metering);
   const trackIndex = useStore((s) => s.trackIndex);
   const a = master.analysis;
   const rows = useMemo(() => (a ? master.tracks.map((x) => measure(a, x.index1, x.end)) : null), [a, master.tracks]);
-  if (!metering) return <div className="panel-body"><p className="muted">Loudness measurement is switched off.</p></div>;
-  if (!rows || !a?.loudness) return <div className="panel-body"><p className="muted">Measuring…</p></div>;
+  const album = useMemo(() => (a ? measure(a, 0, a.frames) : null), [a]);
+  if (!metering) return <p className="muted">Loudness measurement is switched off (switch it on in the instrument panel).</p>;
+  if (!rows || !album || !a?.loudness) return <p className="muted">Measuring…</p>;
+  const finite = rows.map((r) => r.integrated).filter(Number.isFinite);
+  const hi = Math.ceil((Math.max(...finite, album.integrated) + 2) / 2) * 2, lo = Math.min(hi - 12, Math.floor((Math.min(...finite) - 3) / 2) * 2);
+  const pos = (v: number) => `${Math.max(0, Math.min(1, (v - lo) / (hi - lo))) * 100}%`;
+  const loudest = rows.reduce((b, r, i) => (r.integrated > rows[b].integrated ? i : b), 0);
+  const quietest = rows.reduce((b, r, i) => (r.integrated < rows[b].integrated ? i : b), 0);
+  const peakMax = rows.reduce((b, r, i) => (r.truePeak > rows[b].truePeak ? i : b), 0);
+  const num = (i: number) => String(master.tracks[i].number).padStart(2, '0');
   return (
-    <div className="panel-body">
-      <table className="mtable mono measures">
-        <thead><tr><th>#</th><th>Title</th><th className="r">LUFS</th><th className="r">LRA</th><th className="r">dBTP</th><th className="r">dBFS</th></tr></thead>
-        <tbody>
-          {rows.map((x, i) => (
-            <tr key={i} className={i === trackIndex ? 'on' : ''} onClick={() => actions.playTrack(i)}>
-              <td>{String(master.tracks[i].number).padStart(2, '0')}</td><td className="m-title">{master.tracks[i].title || `Track ${master.tracks[i].number}`}</td>
-              <td className="r">{fmtDb(x.integrated)}</td><td className="r">{x.lra.toFixed(1)}</td>
-              <td className={'r' + (x.truePeak > 0 ? ' bad' : '')}>{fmtDb(x.truePeak, 2)}</td><td className="r">{fmtDb(x.samplePeak, 2)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="fine">Integrated loudness, loudness range, true peak and sample peak of each track (ITU-R BS.1770-4 / EBU R128), measured from the start of the track to the start of the next.</p>
+    <div className="lv">
+      <p className="lv-sum">
+        The album averages <b className="mono">{fmtDb(album.integrated)} LUFS</b>.
+        {rows.length > 1 && <> Loudest: track {num(loudest)} (<span className="mono">{fmtDb(rows[loudest].integrated)}</span>). Quietest: track {num(quietest)} (<span className="mono">{fmtDb(rows[quietest].integrated)}</span>).</>}
+        {' '}Highest peak: <b className="mono">{fmtDb(rows[peakMax].truePeak, 1)} dBTP</b>{rows.length > 1 && <> on track {num(peakMax)}</>}.
+      </p>
+      <div className="lv-head">
+        <span /><span>Loudness <i>LUFS · longer bar = louder</i></span><span className="r">Peak <i>dBTP</i></span><span className="r">Range <i>LU</i></span>
+      </div>
+      {rows.map((r, i) => (
+        <button key={i} className={'lv-row' + (i === trackIndex ? ' on' : '')} onClick={() => actions.playTrack(i)}>
+          <span className="lv-name"><i>{num(i)}</i>{master.tracks[i].title || `Track ${master.tracks[i].number}`}</span>
+          <span className="lv-bar">
+            <span className="lv-track"><span className="lv-fill" style={{ width: pos(r.integrated) }} /><span className="lv-avg" style={{ left: pos(album.integrated) }} /></span>
+            <span className="lv-val mono">{fmtDb(r.integrated)}</span>
+          </span>
+          <span className={'r mono' + (r.truePeak > 0 ? ' bad' : '')}>{fmtDb(r.truePeak, 1)}</span>
+          <span className="r mono">{r.lra.toFixed(1)}</span>
+        </button>
+      ))}
+      <p className="fine">The thin vertical line marks the album average. Loudness is the integrated loudness of each track (EBU R128). Peak is the highest true peak; above 0 dBTP the track can distort after conversion. Range is how much the loudness moves within the track.</p>
     </div>
   );
 }

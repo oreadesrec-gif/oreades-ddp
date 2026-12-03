@@ -18,8 +18,16 @@ export function TrackList({ master }: { master: Master }) {
     bar.current.style.transform = `scaleX(${p})`;
   });
   const ddp = master.kind === 'ddp';
+  const anyIsrc = master.tracks.some((t) => t.isrc);
+  const pause = (f: number) => `${(f / sr).toFixed(f % sr ? 2 : 0)} s`;
   return (
-    <ol className={'liner' + (playing ? ' playing-now' : '')}>
+    <ol className={'liner' + (playing ? ' playing-now' : '') + (ddp ? ' is-ddp' : '') + (anyIsrc ? ' has-isrc' : '')}>
+      <li className="ln-head" aria-hidden="true">
+        <span>No.</span><span>Title</span>
+        {anyIsrc && <span>ISRC</span>}
+        {ddp && <><span title="Position of the track on the disc (INDEX 01), in minutes:seconds:frames">Starts at</span><span title="Silence before the track (INDEX 00 to INDEX 01)">Pause before</span></>}
+        <span className="r">Length</span>
+      </li>
       {master.tracks.map((t, i) => {
         const active = i === trackIndex;
         const artist = t.performer && t.performer !== master.album.performer ? t.performer : undefined;
@@ -27,17 +35,15 @@ export function TrackList({ master }: { master: Master }) {
           <li key={t.number} tabIndex={0} className={'ln' + (active ? ' active' : '')} onClick={() => actions.playTrack(i)}
             onKeyDown={(e) => { if (e.key === 'Enter') actions.playTrack(i); }}>
             <span className="ln-num">{active ? <span className="eq" aria-label="Current track"><i /><i /><i /></span> : String(t.number).padStart(2, '0')}</span>
-            <span className="ln-main">
-              <span className="ln-title">{t.title || (ddp ? `Track ${t.number}` : master.name)}{artist && <i> — {artist}</i>}</span>
-              <span className="ln-sub mono">
-                {ddp && <span title="Start time on the disc (min:sec:frames)">{msf(t.index1 + abs, sr)}</span>}
-                {t.isrc && <span title="ISRC">{isrcPretty(t.isrc)}</span>}
-                {t.pregapFrames > 0 && <span className={active && inPause ? 'on' : ''} title="Silence before this track">gap {(t.pregapFrames / sr).toFixed(t.pregapFrames % sr ? 2 : 0)} s</span>}
-                {t.preEmphasis && <span className="warn">pre-emphasis</span>}
-              </span>
-            </span>
-            <span className="ln-lead" aria-hidden="true" />
-            <span className="ln-dur mono">{clock(trackLength(master.tracks, i) / sr)}</span>
+            <span className="ln-title">{t.title || (ddp ? `Track ${t.number}` : master.name)}{artist && <i> — {artist}</i>}{t.preEmphasis && <em className="warn"> pre-emphasis</em>}</span>
+            {anyIsrc && <span className="ln-f mono" data-label="ISRC">{t.isrc ? isrcPretty(t.isrc) : <i className="none">missing</i>}</span>}
+            {ddp && (
+              <>
+                <span className="ln-f mono" data-label="Starts at">{msf(t.index1 + abs, sr)}</span>
+                <span className={'ln-f mono' + (active && inPause ? ' on' : '')} data-label="Pause before">{t.pregapFrames > 0 ? pause(t.pregapFrames) : <i className="none">none</i>}</span>
+              </>
+            )}
+            <span className="ln-dur mono" data-label="Length">{clock(trackLength(master.tracks, i) / sr)}</span>
             {active && <span className="t-bar"><span ref={bar} /></span>}
           </li>
         );

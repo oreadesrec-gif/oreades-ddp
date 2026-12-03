@@ -717,3 +717,52 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 .md-groove { fill: none; stroke: var(--line2); } .md-hub { fill: var(--bg); stroke: var(--line2); } .md-hole { fill: var(--accent); }
 .album-card { border-radius: 6px; } .album-card:hover .minidisc { transform: rotate(18deg); } .minidisc { transition: transform .5s cubic-bezier(.2,.7,.2,1); }
 .saved-item { border-radius: 6px; }
+
+/* Tracklist as a clear, labelled table */
+.liner { --cols: 34px minmax(0, 1fr) 64px; }
+.liner.has-isrc { --cols: 34px minmax(0, 1fr) 142px 64px; }
+.liner.is-ddp { --cols: 34px minmax(0, 1fr) 86px 104px 64px; }
+.liner.is-ddp.has-isrc { --cols: 34px minmax(0, 1fr) 142px 86px 104px 64px; }
+.ln-head, .ln { display: grid; grid-template-columns: var(--cols); column-gap: 16px; align-items: baseline; }
+.ln-head { padding: 12px 4px 8px; border-bottom: 1px solid var(--line2); font: 600 9.5px var(--mono); letter-spacing: var(--legend); text-transform: uppercase; color: var(--faint); }
+.ln { padding: 14px 4px 13px; }
+.ln-num { width: auto; text-align: left; }
+.ln-title { min-width: 0; }
+.ln-title em { font: 11px var(--mono); color: var(--warn); font-style: normal; }
+.ln-f { font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+.ln-f.on { color: var(--accent); }
+.ln-f .none, .ln-title .none { font-style: normal; color: var(--faint); font-family: var(--sans); }
+.ln-dur { text-align: right; }
+.ln .t-bar { left: 54px; }
+.foot { padding: 10px 4px 0; }
+@container (max-width: 700px) {
+  /* Narrow: each value keeps its label, under the title */
+  .ln-head { display: none; }
+  .ln, .liner.has-isrc .ln, .liner.is-ddp .ln, .liner.is-ddp.has-isrc .ln { grid-template-columns: 30px minmax(0, 1fr) auto; row-gap: 6px; }
+  .ln-title { grid-column: 2; } .ln-dur { grid-column: 3; grid-row: 1; }
+  .ln-f { grid-column: 2 / -1; display: flex; gap: 10px; font-size: 12px; }
+  .ln-f::before { content: attr(data-label); font: 600 9px var(--mono); letter-spacing: var(--legend); text-transform: uppercase; color: var(--faint); width: 96px; flex: none; align-self: center; }
+}
+
+/* Levels, track by track */
+.lv-sec { margin-top: 34px; }
+.lv { display: flex; flex-direction: column; padding-top: 12px; }
+.lv-sum { font-size: 15px; line-height: 1.55; color: var(--muted); margin-bottom: 14px; max-width: 62ch; }
+.lv-sum b { color: var(--text); font-weight: 550; }
+.lv-head, .lv-row { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(0, 2fr) 62px 54px; column-gap: 16px; align-items: center; }
+.lv-head { padding: 0 4px 8px; border-bottom: 1px solid var(--line2); font: 600 9.5px var(--mono); letter-spacing: var(--legend); text-transform: uppercase; color: var(--faint); }
+.lv-head i { font-style: normal; letter-spacing: 0; text-transform: none; font-weight: 400; opacity: .8; margin-left: 4px; }
+.lv-row { padding: 10px 4px; border-bottom: 1px solid var(--line); text-align: left; transition: background .15s; }
+.lv-row:hover { background: var(--t4); }
+.lv-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
+.lv-name i { font: italic 400 15px var(--display); color: var(--faint); margin-right: 10px; }
+.lv-row.on .lv-name { font-weight: 600; } .lv-row.on .lv-name i { color: var(--accent); }
+.lv-bar { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.lv-track { position: relative; flex: 1; height: 8px; background: var(--t7); border-radius: 1px; }
+.lv-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--text); border-radius: 1px; opacity: .85; }
+.lv-row.on .lv-fill { background: var(--accent); opacity: 1; }
+.lv-avg { position: absolute; top: -5px; bottom: -5px; width: 1px; background: var(--muted); }
+.lv-val { width: 44px; text-align: right; font-size: 12.5px; flex: none; }
+.lv-row .r { font-size: 12.5px; color: var(--muted); } .lv-row .r.bad { color: var(--bad); }
+.lv .fine { padding-top: 12px; max-width: 70ch; }
+@container (max-width: 520px) { .lv-head, .lv-row { grid-template-columns: minmax(0, 1fr) 56px; row-gap: 6px; } .lv-head > :nth-child(2), .lv-head > :nth-child(4), .lv-row > :nth-child(4) { display: none; } .lv-bar { grid-column: 1 / -1; grid-row: 2; } .lv-head > :nth-child(3) { grid-column: 2; } }
