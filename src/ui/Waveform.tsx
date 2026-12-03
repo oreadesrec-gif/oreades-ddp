@@ -28,17 +28,15 @@ function buildMips(w: Wave): Mip[] {
   return mips;
 }
 
-const C = {
-  bg: '#0e0e0f', lane: 'rgba(255,255,255,0.018)', wave: 'rgba(200,192,176,0.26)', played: '#c4a878', head: '#f6f1e6',
-  marker: 'rgba(241,239,234,0.38)', pause: 'rgba(196,168,120,0.07)', grid: 'rgba(235,225,205,0.05)',
-  text: 'rgba(215,208,195,0.5)', clip: '#e0776f',
-};
-/** Played part of the waveform: one hue, slightly lighter towards the playhead side. */
-function brand(g: CanvasRenderingContext2D, w: number): CanvasGradient {
-  const gr = g.createLinearGradient(0, 0, Math.max(1, w), 0);
-  gr.addColorStop(0, '#b3935f'); gr.addColorStop(1, '#dccbaa');
-  return gr;
+const C = { played: '', bg: '', lane: '', wave: '', trace: '', head: '', marker: '', pause: '', grid: '', text: '', clip: '', flag: '', flagInk: '' };
+function readColors() {
+  const cs = getComputedStyle(document.documentElement), v = (n: string) => cs.getPropertyValue(n).trim();
+  C.bg = v('--scope-bg'); C.wave = v('--wave'); C.trace = v('--trace'); C.head = v('--text'); C.grid = v('--scope-grid');
+  C.text = v('--scope-text'); C.clip = v('--bad'); C.flag = v('--sel'); C.flagInk = v('--sel-ink');
+  C.played = v('--played');
+  C.lane = 'rgba(255,255,255,0.018)'; C.marker = v('--scope-text'); C.pause = v('--scope-grid');
 }
+const brand = (_g: CanvasRenderingContext2D, _w: number) => C.played;
 const STEPS = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1200];
 
 function timeLabel(sec: number, step: number): string {
@@ -59,6 +57,7 @@ export function Waveform({ master }: { master: Master }) {
   const playing = useStore((s) => s.playing);
   const side = useStore((s) => s.side);
   const hasB = useStore((s) => !!s.compareId);
+  const scopesOn = useStore((s) => s.scopes);
   const wave = master.analysis?.wave;
   const mips = useMemo(() => (wave ? buildMips(wave) : null), [wave]);
   const mipsRef = useRef(mips);
@@ -93,7 +92,7 @@ export function Waveform({ master }: { master: Master }) {
 
   useEffect(() => {
     const main = mainRef.current!, over = overRef.current!;
-    let rafId = 0, lastSig = '';
+    let rafId = 0, lastSig = '', lastTheme = '?';
     const dpr = () => Math.min(3, window.devicePixelRatio || 1);
     const size = (c: HTMLCanvasElement) => {
       const r = c.getBoundingClientRect(), d = dpr();
@@ -133,7 +132,9 @@ export function Waveform({ master }: { master: Master }) {
         if (x > W * 0.9 || x < 0) { v.left = pos - W * 0.1 * v.fpp; clampView(); }
       }
       const useRaw = ensureRaw();
-      const sig = [pos | 0, v.left, v.fpp, W, H, mp ? 1 : 0, m.analysisProgress ?? -1, raw.current.version, useRaw, m.id, m.analysis?.clipCount].join('|');
+      const themeKey = document.documentElement.dataset.theme ?? '';
+      if (themeKey !== lastTheme) { lastTheme = themeKey; readColors(); }
+      const sig = [themeKey, pos | 0, v.left, v.fpp, W, H, mp ? 1 : 0, m.analysisProgress ?? -1, raw.current.version, useRaw, m.id, m.analysis?.clipCount].join('|');
       if (sig === lastSig) return;
       lastSig = sig;
       const g = main.getContext('2d')!, d = dpr();
@@ -187,7 +188,7 @@ export function Waveform({ master }: { master: Master }) {
             }
             g.strokeStyle = brand(g, W); g.lineWidth = 1.5; g.stroke();
             if (v.fpp < 0.25) {
-              g.fillStyle = C.played;
+              g.fillStyle = C.trace;
               for (let f = f0; f < f1; f++) g.fillRect(X(f) - 1.5, cy - r.data[2 * (f - r.start) + lane] * half - 1.5, 3, 3);
             }
           }
@@ -243,14 +244,14 @@ export function Waveform({ master }: { master: Master }) {
         g.fillStyle = C.marker; g.fillRect(x, rulerH - 8, 1, H - rulerH + 8);
         const label = String(t.number).padStart(2, '0');
         const tw = g.measureText(label).width + 8;
-        g.fillStyle = t.index1 <= pos ? '#dccbaa' : 'rgba(241,239,234,0.8)'; g.beginPath(); g.roundRect(x, rulerH - 9, tw, 14, [0, 4, 4, 0]); g.fill();
-        g.fillStyle = '#0a0a0b'; g.fillText(label, x + 4, rulerH - 1.5);
+        g.fillStyle = C.flag; g.beginPath(); g.roundRect(x, rulerH - 9, tw, 14, [0, 4, 4, 0]); g.fill();
+        g.fillStyle = C.flagInk; g.fillText(label, x + 4, rulerH - 1.5);
       }
 
       // Playhead
       if (headX >= 0 && headX <= W) {
-        g.fillStyle = 'rgba(220,203,170,0.12)'; g.fillRect(Math.round(headX) - 3, 0, 7, H);
-        g.fillStyle = C.head; g.fillRect(Math.round(headX), 0, 1.5, H);
+        g.globalAlpha = 0.14; g.fillStyle = C.trace; g.fillRect(Math.round(headX) - 3, 0, 7, H);
+        g.globalAlpha = 1; g.fillStyle = C.trace; g.fillRect(Math.round(headX), 0, 2, H);
       }
 
       if (!mp && !(useRaw && raw.current.data.length)) {
@@ -278,15 +279,15 @@ export function Waveform({ master }: { master: Master }) {
           const hgt = Math.max(1, (pk / 32767) * (OH - 6));
           (x < hx ? p1 : p2).rect(x, (OH - hgt) / 2, 1, hgt);
         }
-        o.fillStyle = 'rgba(200,192,176,0.24)'; o.fill(p2); o.fillStyle = brand(o, OW); o.fill(p1);
+        o.fillStyle = C.wave; o.fill(p2); o.fillStyle = brand(o, OW); o.fill(p1);
       }
-      for (const t of m.tracks) { o.fillStyle = 'rgba(255,255,255,0.28)'; o.fillRect((t.index1 / frames) * OW, 0, 1, OH); }
+      for (const t of m.tracks) { o.fillStyle = C.marker; o.fillRect((t.index1 / frames) * OW, 0, 1, OH); }
       const vx = (v.left / frames) * OW, vw = Math.max(3, ((W * v.fpp) / frames) * OW);
       if (vw < OW - 1) {
-        o.fillStyle = 'rgba(235,225,205,0.10)'; o.fillRect(vx, 0, vw, OH);
-        o.strokeStyle = 'rgba(255,255,255,0.55)'; o.lineWidth = 1; o.strokeRect(vx + 0.5, 0.5, vw - 1, OH - 1);
+        o.globalAlpha = 0.12; o.fillStyle = C.head; o.fillRect(vx, 0, vw, OH); o.globalAlpha = 1;
+        o.strokeStyle = C.marker; o.lineWidth = 1; o.strokeRect(vx + 0.5, 0.5, vw - 1, OH - 1);
       }
-      o.fillStyle = C.head; o.fillRect((pos / frames) * OW, 0, 1, OH);
+      o.fillStyle = C.trace; o.fillRect((pos / frames) * OW, 0, 2, OH);
     };
 
     const loop = () => { draw(); rafId = requestAnimationFrame(loop); };
@@ -392,6 +393,7 @@ export function Waveform({ master }: { master: Master }) {
           <button onClick={() => zoomAt(0.5)} title="Zoom in (+)" aria-label="Zoom in"><Icon name="plus" /></button>
           <button onClick={fitTrack} title="Fit current track" className="txt">Track</button>
           <button onClick={fitAll} title="Fit whole master (0)" className="txt">All</button>
+          <button onClick={actions.toggleScopes} title="Show or hide the live instruments" className={'txt hide-s' + (scopesOn ? ' on' : '')}>Scopes</button>
         </div>
       </div>
       <canvas ref={overRef} className="wave-overview" aria-label="Overview" />

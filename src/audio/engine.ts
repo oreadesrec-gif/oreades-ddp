@@ -22,6 +22,9 @@ export class Engine {
   private gain = 1;
   private mode: MonitorMode = 'stereo';
   private starting: Promise<void> | null = null;
+  /** Recently fed source audio, kept for the live scopes. */
+  private recent: { pos: number; data: Float32Array }[] = [];
+  private reportedAt = 0;
 
   /** Position in frames of the current source. */
   position = 0;
@@ -70,7 +73,7 @@ export class Engine {
   private onMessage(m: { type: string; gen: number; pos: number; buffered: number; playing: boolean; ended: boolean }) {
     if (m.type !== 'pos' || m.gen !== this.gen) return;
     this.buffered = m.buffered;
-    if (this.playing || m.ended) this.position = Math.min(this.desc?.frames ?? 0, m.pos);
+    if (this.playing || m.ended) { this.position = Math.min(this.desc?.frames ?? 0, m.pos); this.reportedAt = performance.now(); }
     if (m.ended) {
       this.playing = false;
       this.position = this.desc?.frames ?? 0;
@@ -85,6 +88,7 @@ export class Engine {
     this.feedPos = Math.floor(pos);
     this.fedLast = false;
     this.buffered = 0;
+    this.recent = [];
     this.resampler?.reset();
     this.node?.port.postMessage({ type: 'flush', gen: this.gen, pos });
     void this.pump();
@@ -103,6 +107,8 @@ export class Engine {
         if (gen !== this.gen || !this.node) continue; // a seek happened while reading
         const frames = data.length >> 1;
         const last = start + frames >= desc.frames;
+        this.recent.push({ pos: start, data: data.slice() });
+        if (this.recent.length > 24) this.recent.shift();
         let out = data, step = 1;
         if (this.resampler) { out = this.resampler.process(data); step = this.resampler.step; }
         this.feedPos = start + frames;
@@ -158,6 +164,31 @@ export class Engine {
     this.position = Math.max(0, Math.min(this.desc.frames, pos));
     if (this.node) this.flush(this.position);
     this.onUpdate?.();
+  }
+
+  /** Smooth playhead position (the audio thread reports every 20 ms). */
+  get livePosition(): number {
+    if (!this.playing || !this.desc) return this.position;
+    return Math.min(this.desc.frames, this.position + ((performance.now() - this.reportedAt) / 1000) * this.desc.sampleRate);
+  }
+  get sampleRate(): number { return this.desc?.sampleRate ?? 44100; }
+
+  /**
+   * The `n` source frames just played (interleaved stereo), for meters and scopes.
+   * Returns false when nothing is playing, leaving `out` untouched.
+   */
+  peek(out: Float32Array): boolean {
+    if (!this.playing) return false;
+    const n = out.length >> 1, end = Math.floor(this.livePosition), start = end - n;
+    out.fill(0);
+    let any = false;
+    for (const c of this.recent) {
+      const cn = c.data.length >> 1, a = Math.max(start, c.pos), b = Math.min(end, c.pos + cn);
+      if (b <= a) continue;
+      out.set(c.data.subarray((a - c.pos) * 2, (b - c.pos) * 2), (a - start) * 2);
+      any = true;
+    }
+    return any;
   }
 
   setGain(linear: number) { this.gain = linear; this.node?.port.postMessage({ type: 'params', gain: linear }); }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { actions, activeMaster, useStore, type Panel } from './state/store';
+import { actions, activeMaster, LOOKS, useStore, type Panel } from './state/store';
+import { Scopes } from './ui/Scopes';
 import type { NamedBlob } from './core/ddp';
 import { clock, fmtRate } from './core/util';
 import { ProducerSheet } from './ui/ProducerSheet';
@@ -39,7 +40,7 @@ async function fromDrop(dt: DataTransfer): Promise<NamedBlob[]> {
 }
 
 const TABS: { id: Panel; label: string }[] = [
-  { id: 'tracks', label: 'Tracks' }, { id: 'meters', label: 'Meters' }, { id: 'qc', label: 'QC' }, { id: 'ab', label: 'A/B' }, { id: 'info', label: 'Info' },
+  { id: 'tracks', label: 'Tracks' }, { id: 'scope', label: 'Scope' }, { id: 'meters', label: 'Meters' }, { id: 'qc', label: 'QC' }, { id: 'ab', label: 'A/B' }, { id: 'info', label: 'Info' },
 ];
 
 export function App() {
@@ -120,8 +121,11 @@ export function App() {
     if (artist || !signedIn) return;
     void actions.importFiles(await fromDrop(e.dataTransfer));
   };
-  const tabs = TABS.filter((t) => t.id !== 'ab' || !artist || masters.length > 1);
-  const shownRaw: Panel = wide && panel === 'tracks' ? 'meters' : panel;
+  const scopesOn = useStore((s) => s.scopes);
+  const look = useStore((s) => s.look);
+  const nextLook = () => actions.setLook(LOOKS[(LOOKS.findIndex((l) => l.id === look) + 1) % LOOKS.length].id);
+  const tabs = TABS.filter((t) => (t.id !== 'ab' || !artist || masters.length > 1) && (t.id !== 'scope' || !wide) && (t.id !== 'qc' || !artist)); // QC and its report are for the producer only
+  const shownRaw: Panel = wide && (panel === 'tracks' || panel === 'scope') ? 'meters' : panel;
   const shown: Panel = tabs.some((t) => t.id === shownRaw) ? shownRaw : 'meters';
 
   return (
@@ -158,6 +162,7 @@ export function App() {
           </div>
         )}
         <span className="grow" />
+        <button className="btn ghost" onClick={nextLook} title="Change the look of the app" aria-label={`Look: ${look}. Click to change.`}><span className="look-dot" style={{ background: LOOKS.find((l) => l.id === look)!.swatch }} /><span className="hide-s">{LOOKS.find((l) => l.id === look)!.name}</span></button>
         {artist ? (
           <>
             <span className="pill hide-s">Shared master · read-only</span>
@@ -198,6 +203,7 @@ export function App() {
       ) : (
         <>
           <Waveform master={master} />
+          {wide && scopesOn && <Scopes layout="strip" />}
           {!wide && (
             <nav className="tabs" role="tablist">
               {tabs.map((t) => <button key={t.id} role="tab" aria-selected={panel === t.id} className={panel === t.id ? 'on' : ''} onClick={() => actions.setPanel(t.id)}>{t.label}</button>)}
@@ -226,11 +232,12 @@ export function App() {
               <div className="col col-side card">
                 {wide && (
                   <nav className="tabs" role="tablist">
-                    {tabs.filter((t) => t.id !== 'tracks').map((t) => <button key={t.id} role="tab" aria-selected={shown === t.id} className={shown === t.id ? 'on' : ''} onClick={() => actions.setPanel(t.id)}>{t.label}</button>)}
+                    {tabs.filter((t) => t.id !== 'tracks' && t.id !== 'scope').map((t) => <button key={t.id} role="tab" aria-selected={shown === t.id} className={shown === t.id ? 'on' : ''} onClick={() => actions.setPanel(t.id)}>{t.label}</button>)}
                   </nav>
                 )}
+                {shown === 'scope' && <Scopes layout="stack" />}
                 {shown === 'meters' && <MetersPanel master={master} />}
-                {shown === 'qc' && <QcPanel master={master} />}
+                {shown === 'qc' && !artist && <QcPanel master={master} />}
                 {shown === 'ab' && <AbPanel master={master} onOpen={artist ? undefined : open} />}
                 {shown === 'info' && <InfoPanel master={master} />}
               </div>

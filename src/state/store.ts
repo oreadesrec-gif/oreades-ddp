@@ -10,14 +10,21 @@ import AnalysisWorker from '../core/analysis.worker?worker';
 import { offline } from '../core/offline';
 import { getToken, packFiles, server, ServerError, type SharedMaster } from '../core/server';
 
-export type Panel = 'tracks' | 'meters' | 'qc' | 'ab' | 'info';
+export type Panel = 'tracks' | 'scope' | 'meters' | 'qc' | 'ab' | 'info';
+export type Look = 'studio' | 'phosphor' | 'signal';
+export const LOOKS: { id: Look; name: string; swatch: string }[] = [
+  { id: 'studio', name: 'Studio', swatch: 'linear-gradient(135deg, #f3ead2 0 45%, #f0a53c 45% 60%, #0c0b0a 60%)' },
+  { id: 'phosphor', name: 'Phosphor', swatch: 'linear-gradient(135deg, #10201a 0 45%, #6ff0ae 45% 60%, #050907 60%)' },
+  { id: 'signal', name: 'Signal', swatch: 'linear-gradient(135deg, #ececea 0 45%, #ff5b2e 45% 60%, #0f1011 60%)' },
+];
 
 interface Settings {
   metering: boolean; profileId: string; customProfiles: Profile[]; volume: number; abMatch: boolean;
+  look: Look; scopes: boolean;
 }
 const SETTINGS_KEY = 'ddp-pocket-settings-v1';
 function loadSettings(): Settings {
-  const def: Settings = { metering: true, profileId: 'cd', customProfiles: [], volume: 1, abMatch: true };
+  const def: Settings = { metering: true, profileId: 'cd', customProfiles: [], volume: 1, abMatch: true, look: 'studio', scopes: true };
   try { return { ...def, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') }; } catch { return def; }
 }
 
@@ -58,10 +65,12 @@ export const useStore = create<State>(() => ({
   artist: false, linkError: null, producer: { configured: null, signedIn: !!getToken(), shares: [], free: null }, shared: {}, offline: offline.list(),
 }));
 const set = useStore.setState, get = useStore.getState;
+document.documentElement.dataset.theme = get().look;
 
 useStore.subscribe((s) => {
-  const { metering, profileId, customProfiles, volume, abMatch } = s;
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ metering, profileId, customProfiles, volume, abMatch })); } catch { /* private mode */ }
+  const { metering, profileId, customProfiles, volume, abMatch, look, scopes } = s;
+  document.documentElement.dataset.theme = look;
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify({ metering, profileId, customProfiles, volume, abMatch, look, scopes })); } catch { /* private mode */ }
 });
 
 export const engine = new Engine();
@@ -325,6 +334,8 @@ export const actions = {
   },
   deleteProfile(id: string) { set((s) => ({ customProfiles: s.customProfiles.filter((p) => p.id !== id), profileId: s.profileId === id ? 'cd' : s.profileId })); },
   setPanel(panel: Panel) { set({ panel }); },
+  setLook(look: Look) { set({ look }); },
+  toggleScopes() { set((s) => ({ scopes: !s.scopes })); },
   setMeterScope(meterScope: 'album' | 'track') { set({ meterScope }); },
   dismissErrors() { set({ errors: [] }); },
 

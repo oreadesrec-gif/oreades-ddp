@@ -1,4 +1,4 @@
-import { useStore } from '../state/store';
+import { actions, LOOKS, useStore } from '../state/store';
 import type { Master } from '../core/types';
 import { clock, fmtBytes, fmtRate, isrcPretty, msf } from '../core/util';
 
@@ -10,9 +10,14 @@ function KV({ k, v }: { k: string; v?: string | number | null }) {
 export function InfoPanel({ master }: { master: Master }) {
   const outputRate = useStore((s) => s.outputRate);
   const resampling = useStore((s) => s.resampling);
+  const look = useStore((st) => st.look);
   const s = master.source, d = master.ddp, al = master.album, an = master.analysis;
   return (
     <div className="panel-body info">
+      <h4>Look</h4>
+      <div className="looks">
+        {LOOKS.map((l) => <button key={l.id} className={'look' + (look === l.id ? ' on' : '')} onClick={() => actions.setLook(l.id)}><i style={{ background: l.swatch }} />{l.name}</button>)}
+      </div>
       <h4>Album</h4>
       <KV k="Title" v={al.title ?? master.name} /><KV k="Performer" v={al.performer} /><KV k="Songwriter" v={al.songwriter} />
       <KV k="Composer" v={al.composer} /><KV k="Arranger" v={al.arranger} /><KV k="Genre" v={al.genre} />

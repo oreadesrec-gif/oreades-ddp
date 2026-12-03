@@ -11,7 +11,9 @@ One codebase, installable as an offline app (PWA) on iPhone, iPad, Android, Wind
 - **Waveform** — stereo, zoomable down to single samples, tap to seek, drag to scroll, pinch / wheel to zoom.
 - **Metering** — integrated, momentary and short-term loudness (ITU-R BS.1770-4 / EBU R128), loudness range (EBU Tech 3342),
   true peak (oversampled) and sample peak, per track or for the whole album. Can be switched off.
-- **Master QC** — CD Audio / DDP, EBU R128, ATSC A/85 and streaming profiles, plus custom profiles (import / export as JSON).
+- **Live instruments** — VU meters (300 ms ballistics, selectable reference), goniometer with phase correlation, and a
+  spectrum analyser, all driven by the audio actually playing. Three looks: Studio, Phosphor, Signal.
+- **Master QC** (producer only) — CD Audio / DDP, EBU R128, ATSC A/85 and streaming profiles, plus custom profiles (import / export as JSON).
   Results are split into mandatory requirements, recommendations and criteria that cannot be verified. PDF report export.
 - **High resolution** — WAV / BWF / RF64, AIFF / AIFF-C, FLAC and ALAC, up to 24-bit / 192 kHz and 32-bit float.
   A/B comparison of two masters with loudness matching; stereo, mono, left, right and side monitoring.
