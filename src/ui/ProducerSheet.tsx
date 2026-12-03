@@ -4,6 +4,7 @@ import { server } from '../core/server';
 import { clock, fmtBytes } from '../core/util';
 import { Icon } from './Icon';
 import { canPickFolder, named } from './files';
+import { groupShares } from './Home';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -32,9 +33,12 @@ export function ProducerSheet({ onClose }: { onClose: () => void }) {
   const [confirm, setConfirm] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [title, setTitle] = useState(''), [artistName, setArtistName] = useState('');
+  const [group, setGroup] = useState(''), [cover, setCover] = useState<File | null>(null);
+  const coverRef = useRef<HTMLInputElement>(null);
+  const groups = groupShares(producer.shares);
   const fileRef = useRef<HTMLInputElement>(null), dirRef = useRef<HTMLInputElement>(null);
   const masterId = master?.id;
-  useEffect(() => { const t0 = master?.album.title || master?.name || ''; setTitle(t0 === 'Untitled album' ? '' : t0); setArtistName(master?.album.performer ?? ''); }, [masterId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t0 = master?.album.title || master?.name || ''; setTitle(t0 === 'Untitled album' ? '' : t0); setArtistName(master?.album.performer ?? ''); setGroup(''); setCover(null); }, [masterId]); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (files: FileList | null) => run(async () => {
     if (!files?.length) return;
     const added = await actions.importFiles(named(files));
@@ -56,7 +60,7 @@ export function ProducerSheet({ onClose }: { onClose: () => void }) {
   });
   const share = () => run(async () => {
     if (!master) return;
-    try { await actions.shareMaster(master.id, (label, f) => setProgress({ label, f }), title, artistName); }
+    try { await actions.shareMaster(master.id, (label, f) => setProgress({ label, f }), title, artistName, { cover, group: group || undefined }); }
     finally { setProgress(null); }
   });
   const changePassword = () => run(async () => {
@@ -115,9 +119,27 @@ export function ProducerSheet({ onClose }: { onClose: () => void }) {
           ) : (
             <>
               <span className="fine">{master.kind === 'ddp' ? `DDP · ${master.tracks.length} tracks` : master.tracks.length > 1 ? `${master.file?.container} · ${master.tracks.length} tracks` : master.file?.container} · {clock(master.source.frames / master.source.sampleRate)} · imported and checked on this device</span>
+              {groups.length > 0 && (
+                <label className="field"><span>Publish as</span>
+                  <select value={group} onChange={(e) => {
+                    const g = groups.find((x) => x[0].id === e.target.value); setGroup(e.target.value);
+                    if (g) { const last = g[g.length - 1]; setTitle(last.title); setArtistName(last.artist); }
+                  }}>
+                    <option value="">A new album</option>
+                    {groups.map((g) => { const last = g[g.length - 1]; return <option key={g[0].id} value={g[0].id}>Version {(last.version ?? 1) + 1} of “{last.title}”</option>; })}
+                  </select>
+                </label>
+              )}
+              {group && <p className="fine">The artist keeps the same link: it will open this new version, and the earlier ones stay available to compare.</p>}
               <div className="grid2">
                 <label className="field"><span>Album title</span><input value={title} placeholder="Name this album" onChange={(e) => setTitle(e.target.value)} /></label>
                 <label className="field"><span>Artist</span><input value={artistName} onChange={(e) => setArtistName(e.target.value)} /></label>
+              </div>
+              <input ref={coverRef} type="file" accept="image/*" hidden onChange={(e) => { setCover(e.target.files?.[0] ?? null); e.target.value = ''; }} />
+              <div className="row cover-pick">
+                <button className="btn ghost small" disabled={working} onClick={() => coverRef.current?.click()}><Icon name="plus" size={14} /> {cover ? 'Change cover picture' : 'Add a cover picture'}</button>
+                <span className="fine ellipsis">{cover ? cover.name : group ? 'Optional. Without one, the album keeps its current cover.' : 'Optional. Shown at the centre of the disc.'}</span>
+                {cover && <button className="icon-btn" onClick={() => setCover(null)} aria-label="Remove the cover picture"><Icon name="close" size={14} /></button>}
               </div>
               {progress
                 ? <div className="progress-block"><span>{progress.label}… {Math.round(progress.f * 100)}%</span><div className="progress"><span style={{ width: `${progress.f * 100}%` }} /></div></div>

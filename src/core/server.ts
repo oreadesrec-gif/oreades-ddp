@@ -2,7 +2,10 @@
 import { Zip, ZipPassThrough } from 'fflate';
 import type { NamedBlob } from './ddp';
 
-export interface Feedback { status: 'approved' | 'changes'; name: string; message: string; at: number }
+/** A comment pinned on the timeline: position in seconds from the start of the master. */
+export interface Note { t: number; text: string }
+export interface Feedback { status: 'approved' | 'changes'; name: string; message: string; at: number; notes?: Note[] }
+export interface VersionRef { id: string; version: number; created: number }
 
 export interface SharedMaster {
   /** Answers from the artist (producer list only). */
@@ -13,6 +16,10 @@ export interface SharedMaster {
   streamable?: boolean;
   /** Peak per slice of the album (0–255), to draw its disc. */
   ring?: number[];
+  /** Time the album picture was set (0: none). */
+  cover?: number;
+  /** Versions of one album share a group; the artist's link always opens the latest. */
+  group?: string; version?: number;
 }
 
 const API = new URL('api.php', document.baseURI).href;
@@ -47,13 +54,16 @@ export const server = {
   logout() { setToken(null); },
   list: () => call<{ masters: SharedMaster[]; free: number | null }>('list'),
   remove: (id: string) => call('delete', { body: { id } }),
-  feedback: (id: string, status: 'approved' | 'changes', name: string, message: string) => call('feedback', { body: { m: id, status, name, message } }),
+  feedback: (id: string, status: 'approved' | 'changes', name: string, message: string, notes: Note[] = []) => call('feedback', { body: { m: id, status, name, message, notes } }),
   info: async (id: string) => (await call<{ master: SharedMaster }>('info', { query: { m: id } })).master,
+  versions: async (id: string) => (await call<{ versions?: VersionRef[] }>('info', { query: { m: id } })).versions ?? [],
+  setCover: (id: string, picture: Blob | null) => (picture ? call('cover', { raw: picture, query: { id } }) : call('cover', { body: {}, query: { id, remove: 1 } })),
+  coverUrl: (id: string, stamp: number) => `${API}?${new URLSearchParams({ a: 'file', m: id, part: 'cover', v: String(stamp) })}`,
   manifestUrl: (id: string) => `${API}?${new URLSearchParams({ a: 'file', m: id, part: 'manifest' })}`,
   fileUrl: (id: string) => `${API}?${new URLSearchParams({ a: 'file', m: id })}`,
   linkFor: (id: string) => `${location.origin}${location.pathname}?m=${id}`,
 
-  async upload(file: Blob, meta: Omit<SharedMaster, 'id' | 'size' | 'created' | 'feedback' | 'streamable'>, onProgress: (f: number) => void, manifest?: Blob): Promise<SharedMaster> {
+  async upload(file: Blob, meta: Omit<SharedMaster, 'id' | 'size' | 'created' | 'feedback' | 'streamable' | 'cover' | 'version'>, onProgress: (f: number) => void, manifest?: Blob): Promise<SharedMaster> {
     const { id } = await call<{ id: string }>('upload-start', { body: { ...meta, size: file.size } });
     const CHUNK = 4 << 20;
     if (manifest) {
@@ -107,4 +117,18 @@ export async function packFiles(files: NamedBlob[], onProgress: (f: number) => v
   if (failure) throw failure;
   parts.push(new Blob(pending as BlobPart[]));
   return { blob: new Blob(parts), name: 'master.zip' };
+}
+
+/** Shrink a picture to a reasonable album cover (JPEG, 1200 px at most). */
+export async function prepareCover(file: Blob): Promise<Blob> {
+  let bmp: ImageBitmap;
+  try { bmp = await createImageBitmap(file); } catch { throw new Error('This picture could not be read. Use a JPEG or PNG file.'); }
+  const k = Math.min(1, 1200 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close();
+  const out = await new Promise<Blob | null>((r) => c.toBlob(r, 'image/jpeg', 0.86));
+  if (!out) throw new Error('This picture could not be prepared.');
+  return out;
 }

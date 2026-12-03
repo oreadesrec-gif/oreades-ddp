@@ -53,7 +53,24 @@ function master_dir(string $masters, string $id): string {
 function public_meta(array $m): array {
     return ['id' => $m['id'], 'title' => $m['title'], 'artist' => $m['artist'], 'name' => $m['name'], 'size' => $m['size'],
             'kind' => $m['kind'], 'tracks' => $m['tracks'], 'duration' => $m['duration'], 'created' => $m['created'],
-            'streamable' => !empty($m['streamable']), 'ring' => $m['ring'] ?? []];
+            'streamable' => !empty($m['streamable']), 'ring' => $m['ring'] ?? [],
+            'cover' => (int)($m['cover'] ?? 0), 'group' => $m['group'] ?? $m['id'], 'version' => (int)($m['version'] ?? 1)];
+}
+/** Every finished version of an album, oldest first. */
+function versions(string $masters, string $group): array {
+    $out = [];
+    foreach (glob($masters . '/*/meta.json') ?: [] as $f) {
+        $m = get_json($f);
+        if ($m && !empty($m['complete']) && ($m['group'] ?? $m['id']) === $group) $out[] = $m;
+    }
+    usort($out, fn($x, $y) => [(int)($x['version'] ?? 1), $x['created']] <=> [(int)($y['version'] ?? 1), $y['created']]);
+    return $out;
+}
+function image_type(string $bytes): ?string {
+    if (strncmp($bytes, "\xFF\xD8\xFF", 3) === 0) return 'image/jpeg';
+    if (strncmp($bytes, "\x89PNG\r\n\x1a\n", 8) === 0) return 'image/png';
+    if (substr($bytes, 0, 4) === 'RIFF' && substr($bytes, 8, 4) === 'WEBP') return 'image/webp';
+    return null;
 }
 function clean(mixed $s, int $max = 200): string { return mb_substr(trim(preg_replace('/[\x00-\x1f\x7f]/u', '', (string)$s) ?? ''), 0, $max); }
 function remove_master(string $dir): void { foreach (glob($dir . '/*') ?: [] as $f) @unlink($f); @rmdir($dir); }
@@ -110,7 +127,19 @@ switch ($a) {
         $id = rtrim(strtr(base64_encode(random_bytes(16)), '+/', '-_'), '=');
         $dir = master_dir($MASTERS, $id);
         if (!mkdir($dir, 0700)) fail(500, 'The server could not store the master.');
+        // A new version of an album already shared: same link for the artist.
+        $group = $id; $version = 1; $prev = null;
+        if (!empty($b['group'])) {
+            $pm = get_json(master_dir($MASTERS, (string)$b['group']) . '/meta.json');
+            if (!$pm || empty($pm['complete'])) fail(404, 'The album to add a version to no longer exists.');
+            $group = $pm['group'] ?? $pm['id'];
+            $all = versions($MASTERS, $group);
+            $prev = end($all) ?: $pm;
+            $version = (int)($prev['version'] ?? 1) + 1;
+        }
+        if ($prev && !empty($prev['cover']) && is_file($MASTERS . '/' . $prev['id'] . '/cover')) copy($MASTERS . '/' . $prev['id'] . '/cover', $dir . '/cover');
         put_json($dir . '/meta.json', [
+            'group' => $group, 'version' => $version, 'cover' => $prev && is_file($dir . '/cover') ? time() : 0,
             'id' => $id, 'title' => clean($b['title'] ?? '') ?: 'Untitled master', 'artist' => clean($b['artist'] ?? ''),
             'name' => clean(basename((string)($b['name'] ?? 'master.zip')), 120) ?: 'master.zip', 'size' => $size,
             'kind' => ($b['kind'] ?? '') === 'file' ? 'file' : 'ddp', 'tracks' => (int)($b['tracks'] ?? 0),
@@ -150,6 +179,25 @@ switch ($a) {
         put_json($dir . '/meta.json', $m);
         ok(['master' => public_meta($m)]);
 
+    case 'cover': // the album picture, for every version of the album
+        post(); auth($config);
+        $dir = master_dir($MASTERS, (string)($_GET['id'] ?? ''));
+        $m = get_json($dir . '/meta.json');
+        if (!$m) fail(404, 'This album no longer exists.');
+        $bytes = (string)file_get_contents('php://input', false, null, 0, 3 * 1024 * 1024 + 1);
+        if (isset($_GET['remove'])) $bytes = '';
+        if (strlen($bytes) > 3 * 1024 * 1024) fail(400, 'This picture is too large.');
+        if ($bytes !== '' && image_type($bytes) === null) fail(400, 'Use a JPEG, PNG or WebP picture.');
+        $all = versions($MASTERS, $m['group'] ?? $m['id']);
+        if (!$all) $all = [$m];
+        foreach ($all as $v) {
+            $d = $MASTERS . '/' . $v['id'];
+            if ($bytes === '') { @unlink($d . '/cover'); $v['cover'] = 0; }
+            else { file_put_contents($d . '/cover', $bytes, LOCK_EX); $v['cover'] = time(); }
+            put_json($d . '/meta.json', $v);
+        }
+        ok();
+
     case 'delete':
         post(); auth($config);
         $dir = master_dir($MASTERS, (string)(body()['id'] ?? ''));
@@ -168,11 +216,19 @@ switch ($a) {
         $name = clean($b['name'] ?? '', 80);
         $message = mb_substr(trim(preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u', '', (string)($b['message'] ?? '')) ?? ''), 0, 4000);
         if ($name === '') fail(400, 'Please enter your name.');
-        if ($status === 'changes' && $message === '') fail(400, 'Please describe the changes you need.');
+        // Comments pinned on the timeline: a position in seconds and a short text.
+        $notes = [];
+        foreach (array_slice(is_array($b['notes'] ?? null) ? $b['notes'] : [], 0, 60) as $n) {
+            if (!is_array($n)) continue;
+            $text = mb_substr(trim(preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u', '', (string)($n['text'] ?? '')) ?? ''), 0, 600);
+            $t = (float)($n['t'] ?? -1);
+            if ($text !== '' && $t >= 0 && $t < 360000) $notes[] = ['t' => round($t, 2), 'text' => $text];
+        }
+        if ($status === 'changes' && $message === '' && !$notes) fail(400, 'Please describe the changes you need.');
         $fb = $m['feedback'] ?? [];
         $recent = array_filter($fb, fn($f) => time() - $f['at'] < 3600);
         if (count($recent) >= 10) fail(429, 'Too many messages in a short time. Try again later.');
-        $fb[] = ['status' => $status, 'name' => $name, 'message' => $message, 'at' => time()];
+        $fb[] = ['status' => $status, 'name' => $name, 'message' => $message, 'notes' => $notes, 'at' => time()];
         $m['feedback'] = array_slice($fb, -50);
         put_json($dir . '/meta.json', $m);
         ok();
@@ -182,9 +238,16 @@ switch ($a) {
         $dir = master_dir($MASTERS, (string)($_GET['m'] ?? ''));
         $m = get_json($dir . '/meta.json');
         if (!$m || empty($m['complete'])) fail(404, 'This link is no longer available.');
-        if ($a === 'info') ok(['master' => public_meta($m)]);
-        $path = $dir . '/' . (($_GET['part'] ?? '') === 'manifest' ? 'manifest' : 'blob');
+        if ($a === 'info') ok(['master' => public_meta($m), 'versions' => array_map(fn($v) => ['id' => $v['id'], 'version' => (int)($v['version'] ?? 1), 'created' => $v['created']], versions($MASTERS, $m['group'] ?? $m['id']))]);
+        $part = (string)($_GET['part'] ?? '');
+        $path = $dir . '/' . ($part === 'manifest' ? 'manifest' : ($part === 'cover' ? 'cover' : 'blob'));
         if (!is_file($path)) fail(404, 'Not available.');
+        if ($part === 'cover') {
+            header('Content-Type: ' . (image_type((string)file_get_contents($path, false, null, 0, 16)) ?? 'application/octet-stream'));
+            header('Cache-Control: public, max-age=31536000, immutable'); // the address changes with the picture
+            header('Content-Length: ' . filesize($path));
+            readfile($path); exit;
+        }
         @set_time_limit(0);
         @ini_set('zlib.output_compression', '0');
         if (function_exists('apache_setenv')) @apache_setenv('no-gzip', '1');

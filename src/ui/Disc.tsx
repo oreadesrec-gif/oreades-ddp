@@ -9,7 +9,7 @@ import { buildMips } from './Waveform';
 
 const STEPS = 900;
 
-export function Disc({ master }: { master: Master }) {
+export function Disc({ master, cover }: { master: Master; cover?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const timeRef = useRef<HTMLSpanElement>(null);
   const trackIndex = useStore((s) => s.trackIndex);
@@ -152,14 +152,22 @@ export function Disc({ master }: { master: Master }) {
 
   const shown = master.tracks[hover ?? trackIndex] ?? master.tracks[0];
   return (
-    <div className={'disc' + (playing ? ' playing' : '')}>
+    <div className={'disc' + (playing ? ' playing' : '') + (cover ? ' has-cover' : '')}>
       <canvas ref={canvas} aria-label="Album disc. Click or drag on the ring to move through the album." />
       <div className="disc-sheen" aria-hidden="true" />
-      <div className="disc-center">
-        <span className="dc-k">{hover !== null ? 'Go to' : master.tracks.length > 1 ? (inPause ? 'Pause' : 'Track') : 'Playing'}</span>
-        <strong>{String(shown.number).padStart(2, '0')}</strong>
-        {hover !== null ? <span className="dc-t dc-title">{shown.title || `Track ${shown.number}`}</span> : <span ref={timeRef} className="dc-t mono">00:00:00</span>}
-      </div>
+      {cover && <img className="disc-cover" src={cover} alt="" draggable={false} />}
+      {cover ? (
+        <div className="disc-center"><span className="dc-pill">
+          <b>{hover !== null ? 'Go to ' : ''}{String(shown.number).padStart(2, '0')}</b>
+          {hover === null && <span ref={timeRef} className="mono">00:00:00</span>}
+        </span></div>
+      ) : (
+        <div className="disc-center">
+          <span className="dc-k">{hover !== null ? 'Go to' : master.tracks.length > 1 ? (inPause ? 'Pause' : 'Track') : 'Playing'}</span>
+          <strong>{String(shown.number).padStart(2, '0')}</strong>
+          {hover !== null ? <span className="dc-t dc-title">{shown.title || `Track ${shown.number}`}</span> : <span ref={timeRef} className="dc-t mono">00:00:00</span>}
+        </div>
+      )}
     </div>
   );
 }

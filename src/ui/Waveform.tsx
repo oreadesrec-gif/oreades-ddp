@@ -3,6 +3,8 @@ import { actions, transport, useStore } from '../state/store';
 import type { Wave } from '../core/analysis';
 import { PcmReader } from '../core/source';
 import type { Master } from '../core/types';
+import { createPortal } from 'react-dom';
+import { clock } from '../core/util';
 import { Icon } from './Icon';
 
 export interface Mip { bucket: number; minL: Int16Array; maxL: Int16Array; minR: Int16Array; maxR: Int16Array }
@@ -45,6 +47,16 @@ function timeLabel(sec: number, step: number): string {
   return `${m}:${r.toFixed(digits).padStart(3 + digits, '0')}`;
 }
 
+/** "Track 03 · 1:24" for a position in seconds from the start of the master. */
+export function placeLabel(master: Master, t: number): string {
+  const f = t * master.source.sampleRate;
+  let i = 0;
+  master.tracks.forEach((tr, k) => { if (f >= (tr.index0 ?? tr.index1)) i = k; });
+  const tr = master.tracks[i], rel = (f - tr.index1) / master.source.sampleRate;
+  const tm = `${rel < 0 ? '−' : ''}${clock(Math.abs(rel))}`;
+  return master.tracks.length > 1 ? `Track ${String(tr.number).padStart(2, '0')} · ${tm}` : tm;
+}
+
 export function Waveform({ master }: { master: Master }) {
   const mainRef = useRef<HTMLCanvasElement>(null);
   const overRef = useRef<HTMLCanvasElement>(null);
@@ -56,6 +68,18 @@ export function Waveform({ master }: { master: Master }) {
   const side = useStore((s) => s.side);
   const hasB = useStore((s) => !!s.compareId);
   const size = useStore((s) => s.waveSize);
+  const artist = useStore((s) => s.artist);
+  const shareId = useStore((s) => s.shared[master.id]);
+  const commentMode = useStore((s) => s.commentMode) && artist && !!shareId;
+  const drafts = useStore((s) => (shareId ? s.notes[shareId] : undefined));
+  const received = useStore((s) => (shareId && !s.artist ? s.producer.shares.find((x) => x.id === shareId)?.feedback : undefined));
+  const pins = useMemo<{ t: number; text: string; by?: string }[]>(() => (artist ? drafts ?? [] : (received ?? []).flatMap((f) => (f.notes ?? []).map((n) => ({ ...n, by: f.name })))), [artist, drafts, received]);
+  const commentRef = useRef(commentMode);
+  commentRef.current = commentMode;
+  const [draft, setDraft] = useState<{ frame: number; left: number; top: number } | null>(null);
+  const [text, setText] = useState('');
+  const pinsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (!commentMode) setDraft(null); }, [commentMode]);
   const wave = master.analysis?.wave;
   const mips = useMemo(() => (wave ? buildMips(wave) : null), [wave]);
   const mipsRef = useRef(mips);
@@ -347,7 +371,16 @@ export function Waveform({ master }: { master: Master }) {
       o.fillStyle = C.head; o.fillRect((pos / frames) * OW, 0, 2, OH);
     };
 
-    const loop = () => { draw(); rafId = requestAnimationFrame(loop); };
+    const place = () => {
+      const box = pinsRef.current, v = view.current;
+      if (!box) return;
+      for (const el of box.children as HTMLCollectionOf<HTMLElement>) {
+        const x = (Number(el.dataset.t) * sr - v.left) / v.fpp;
+        el.style.display = x < 0 || x > v.w ? 'none' : '';
+        el.style.transform = `translateX(${x}px)`;
+      }
+    };
+    const loop = () => { draw(); place(); rafId = requestAnimationFrame(loop); };
     rafId = requestAnimationFrame(loop);
 
     // ---- Interaction: tap to seek, drag to scroll, pinch / wheel to zoom.
@@ -382,6 +415,8 @@ export function Waveform({ master }: { master: Master }) {
       const had = pts.delete(e.pointerId);
       if (had && pts.size === 0 && !moved && e.type === 'pointerup') {
         const v = view.current;
+        if (commentRef.current) { setText(''); const r = main.getBoundingClientRect();
+          setDraft({ frame: Math.max(0, Math.min(frames - 1, v.left + rel(e) * v.fpp)), left: Math.max(8, Math.min(window.innerWidth - 296, e.clientX - 140)), top: Math.max(8, Math.min(window.innerHeight - 330, r.top + 30)) }); return; }
         v.follow = true;
         actions.seek(v.left + rel(e) * v.fpp);
       }
@@ -451,15 +486,23 @@ export function Waveform({ master }: { master: Master }) {
     return () => ro.disconnect();
   }, []);
 
+  const where = (t: number) => placeLabel(master, t);
+
   // Re-enable follow when playback starts.
   useEffect(() => { if (playing) view.current.follow = true; }, [playing]);
 
   return (
-    <section ref={rootRef} className={'wave size-' + size}>
+    <section ref={rootRef} className={'wave size-' + size + (commentMode ? ' commenting' : '')}>
       <header className="wave-bar">
         <span className="eyebrow">Timeline</span>
-        <span className="fine hide-s wave-hint">Click to move · drag to scroll · Ctrl + wheel to zoom</span>
+        <span className="fine hide-s wave-hint">{commentMode ? 'Comment mode: click where you want to leave a note' : 'Click to move · drag to scroll · Ctrl + wheel to zoom'}</span>
         <span className="grow" />
+        {artist && shareId && (
+          <button className={'btn small wave-comment ' + (commentMode ? 'solid' : 'ghost')} aria-pressed={commentMode} onClick={() => actions.setCommentMode(!commentMode)}
+            title={commentMode ? 'Back to listening: a click moves the playhead again' : 'Leave comments at precise places: turn this on, then click on the timeline'}>
+            <Icon name="edit" size={15} /><span>{commentMode ? 'Done' : 'Comment'}</span>{!commentMode && pins.length > 0 && <b>{pins.length}</b>}
+          </button>
+        )}
         <div className="wave-tools">
           <button onClick={() => { zoomAt(2); free(); }} title="Zoom out (−)" aria-label="Zoom out"><Icon name="minus" /></button>
           <button onClick={() => { zoomAt(0.5); free(); }} title="Zoom in (+)" aria-label="Zoom in"><Icon name="plus" /></button>
@@ -474,6 +517,21 @@ export function Waveform({ master }: { master: Master }) {
         <canvas ref={mainRef} className="wave-canvas" aria-label="Timeline. Tap to seek, drag to scroll, pinch or Ctrl + wheel to zoom." />
         <div className="wave-ch"><span>L</span><span>R</span></div>
         {hasB && <div className={'wave-side side-' + side}>Listening to {side}</div>}
+        <div ref={pinsRef} className="wave-pins">
+          {pins.map((n, i) => (
+            <button key={i + ':' + n.t} data-t={n.t} className="wave-pin" title={`${where(n.t)}${n.by ? ' · ' + n.by : ''}\n${n.text}`} aria-label={`Comment at ${where(n.t)}: ${n.text}`}
+              onClick={() => { view.current.follow = true; actions.seek(n.t * sr); }}><i>{i + 1}</i></button>
+          ))}
+        </div>
+        {draft && shareId && createPortal(
+          <form className="wave-note" style={{ left: draft.left, top: draft.top }}
+            onSubmit={(e) => { e.preventDefault(); if (text.trim()) { actions.addNote(shareId, draft.frame / sr, text); setDraft(null); } }}>
+            <span className="eyebrow">Comment at {where(draft.frame / sr)}</span>
+            <textarea autoFocus rows={3} value={text} maxLength={600} placeholder="What should change here?" onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Escape') setDraft(null); if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) e.currentTarget.form?.requestSubmit(); }} />
+            <div className="row"><button className="btn solid small" disabled={!text.trim()}>Add comment</button><button type="button" className="btn ghost small" onClick={() => setDraft(null)}>Cancel</button></div>
+          </form>, document.body,
+        )}
       </div>
       <canvas ref={overRef} className="wave-overview" aria-label="Whole album. Drag to move the view." />
     </section>

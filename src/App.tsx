@@ -16,6 +16,7 @@ import { AbPanel } from './ui/AbPanel';
 import { InfoPanel } from './ui/InfoPanel';
 import { Icon } from './ui/Icon';
 import { canPickFolder, named } from './ui/files';
+import { useCover } from './ui/hooks';
 
 
 /** Read dropped items, descending into folders. */
@@ -58,6 +59,10 @@ export function App() {
   const reviewOpen = useStore((s) => s.reviewOpen);
   const saved = useStore((s) => s.offline);
   const activeShare = useStore((s) => (s.activeId ? s.shared[s.activeId] : undefined));
+  const shareInfo = useStore((s) => (activeShare ? s.shareInfo[activeShare] ?? s.producer.shares.find((x) => x.id === activeShare) : undefined));
+  const versions = useStore((s) => (activeShare ? s.versions[activeShare] : undefined)) ?? [];
+  const cover = useCover(shareInfo);
+  const coverRef = useRef<HTMLInputElement>(null);
   const isOffline = !!activeShare && saved.some((m) => m.id === activeShare);
   const [savingOffline, setSavingOffline] = useState(false);
   const toggleOffline = async () => {
@@ -212,10 +217,21 @@ export function App() {
         <>
           <div className="sleeve">
             <section className="hero2">
-              <Disc master={master} />
+              <Disc master={master} cover={cover} />
               <div className="h-text">
                 <span className="eyebrow">{artist ? 'Master for your approval' : master.kind === 'ddp' ? 'CD master · DDP' : master.source.sampleRate > 48000 || master.source.bitDepth > 16 ? 'High-resolution master' : 'Audio master'}</span>
                 <h1>{master.album.title || master.name}</h1>
+                {versions.length > 1 && activeShare && (
+                  <div className="h-versions" role="group" aria-label="Versions of this master">
+                    <span className="eyebrow">Version</span>
+                    <div className="seg small">
+                      {versions.map((v, i) => (
+                        <button key={v.id} className={v.id === activeShare ? 'on' : ''} onClick={() => v.id !== activeShare && void actions.openVersion(v.id)}
+                          title={`Sent on ${new Date(v.created * 1000).toLocaleDateString('en-GB')}`}>{v.version}{i === versions.length - 1 ? ' · latest' : ''}</button>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 {master.album.performer && <p className="h-artist">{master.album.performer}</p>}
                 <ul className="h-facts">
                   {master.tracks.length > 1 && <li><b>{master.tracks.length}</b> tracks</li>}
@@ -227,7 +243,9 @@ export function App() {
                   {artist
                     ? <button className="btn solid big" onClick={() => actions.setReview(true)}>Review and approve</button>
                     : activeShare
-                      ? <><span className={'badge b-' + review.key}>{review.label}</span><button className="btn ghost" onClick={() => setProducerOpen(true)}><Icon name="copy" size={15} /> Artist link</button></>
+                      ? <><span className={'badge b-' + review.key}>{review.label}</span><button className="btn ghost" onClick={() => setProducerOpen(true)}><Icon name="copy" size={15} /> Artist link</button>
+                          <input ref={coverRef} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void actions.setCover(activeShare, f).catch((err) => useStore.setState({ errors: [err instanceof Error ? err.message : String(err)] })); }} />
+                          <button className="btn ghost" onClick={() => coverRef.current?.click()}><Icon name="plus" size={15} /> {shareInfo?.cover ? 'Change cover' : 'Add cover'}</button></>
                       : signedIn && <button className="btn solid big" onClick={() => setProducerOpen(true)}><Icon name="share" size={17} /> Share with the artist</button>}
                 </div>
                 {integrity && (

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { actions, useStore } from '../state/store';
-import { server } from '../core/server';
+import { server, type SharedMaster } from '../core/server';
 import { clock, fmtBytes } from '../core/util';
 import { Icon } from './Icon';
 import { statusOf } from './ReviewPanel';
@@ -21,6 +21,14 @@ export function MiniDisc({ ring, size = 76 }: { ring?: number[]; size?: number }
       <circle cx={c} cy={c} r={size * 0.13} className="md-hub" /><circle cx={c} cy={c} r={size * 0.03} className="md-hole" />
     </svg>
   );
+}
+
+/** One entry per album: its versions, oldest first. Albums ordered by their latest version. */
+export function groupShares(shares: SharedMaster[]): SharedMaster[][] {
+  const by = new Map<string, SharedMaster[]>();
+  for (const s of shares) { const k = s.group ?? s.id; by.set(k, [...(by.get(k) ?? []), s]); }
+  return [...by.values()].map((g) => g.sort((a, b) => (a.version ?? 1) - (b.version ?? 1) || a.created - b.created))
+    .sort((a, b) => b[b.length - 1].created - a[a.length - 1].created);
 }
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -51,6 +59,8 @@ export function Home({ onOpen, onOpenFolder }: { onOpen: () => void; onOpenFolde
   const [working, setWorking] = useState(false);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
+  const [sel, setSel] = useState<Record<string, string>>({});
+  const coverRef = useRef<HTMLInputElement>(null), coverFor = useRef<string | null>(null);
 
   useEffect(() => { if (producer.signedIn) void actions.producerRefresh().catch(() => {}); }, [producer.signedIn]);
 
@@ -94,10 +104,11 @@ export function Home({ onOpen, onOpenFolder }: { onOpen: () => void; onOpenFolde
     );
   }
 
+  const groups = groupShares(producer.shares);
   return (
     <div className="dash">
       <div className="dash-head">
-        <div><h1>Albums</h1><p className="muted">{producer.shares.length === 0 ? 'Nothing shared yet.' : `${producer.shares.length} shared with artists`}</p></div>
+        <div><h1>Albums</h1><p className="muted">{producer.shares.length === 0 ? 'Nothing shared yet.' : `${groups.length} shared with artists`}</p></div>
         <div className="row">
           <button className="btn solid" onClick={onOpen}><Icon name="plus" size={16} /> New album</button>
           {onOpenFolder && <button className="btn ghost" onClick={onOpenFolder}><Icon name="folder" size={16} /> From a DDP folder</button>}
@@ -111,10 +122,13 @@ export function Home({ onOpen, onOpenFolder }: { onOpen: () => void; onOpenFolde
         </div>
       ) : (
         <div className="albums">
-          {producer.shares.map((s) => (
-            <article key={s.id} className="album-card card">
+          <input ref={coverRef} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0], id = coverFor.current; e.target.value = ''; if (f && id) void run(() => actions.setCover(id, f)); }} />
+          {groups.map((g) => {
+            const s = g.find((x) => x.id === sel[g[0].group ?? g[0].id]) ?? g[g.length - 1];
+            return (
+            <article key={s.group ?? s.id} className="album-card card">
               <button className="cover" onClick={() => void actions.openShared([s.id], false)} aria-label={`Open ${s.title}`}>
-                <MiniDisc ring={s.ring} /><i><Icon name="play" size={22} /></i>
+                {s.cover ? <img className="cover-img" src={server.coverUrl(s.id, s.cover)} alt="" /> : <MiniDisc ring={s.ring} />}<i><Icon name="play" size={22} /></i>
               </button>
               <div className="ac-main">
                 <strong className="ellipsis">{s.title}</strong>
@@ -122,23 +136,30 @@ export function Home({ onOpen, onOpenFolder }: { onOpen: () => void; onOpenFolde
                 <span className="row"><span className={'badge b-' + statusOf(s.feedback).key}>{statusOf(s.feedback).label}</span>
                   {!s.streamable && <span className="badge b-changes" title="Shared with an earlier version: it must be downloaded in full before playing, which is slow and can fail on phones. Delete it and share it again to make it open instantly.">Share again for instant opening</span>}</span>
                 <span className="fine">{[s.kind === 'ddp' ? `DDP · ${s.tracks} tracks` : s.tracks > 1 ? `Audio album · ${s.tracks} tracks` : 'Audio file', clock(s.duration), fmtBytes(s.size), new Date(s.created * 1000).toLocaleDateString('en-GB')].join(' · ')}</span>
+                {g.length > 1 && (
+                  <span className="row ac-versions"><span className="fine">Version</span>
+                    <span className="seg small">{g.map((v, i) => <button key={v.id} className={v.id === s.id ? 'on' : ''} onClick={() => setSel((x) => ({ ...x, [s.group ?? s.id]: v.id }))} title={statusOf(v.feedback).label}>{v.version ?? 1}{i === g.length - 1 ? ' · latest' : ''}</button>)}</span>
+                  </span>
+                )}
               </div>
               <div className="ac-actions">
                 {confirm === s.id ? (
                   <>
-                    <button className="btn ghost small danger" disabled={working} onClick={() => run(async () => { await actions.unshare(s.id); setConfirm(null); })}>Delete for good</button>
+                    <button className="btn ghost small danger" disabled={working} onClick={() => run(async () => { await actions.unshare(s.id); setConfirm(null); })}>{g.length > 1 ? `Delete version ${s.version ?? 1} for good` : 'Delete for good'}</button>
                     <button className="btn ghost small" onClick={() => setConfirm(null)}>Keep</button>
                   </>
                 ) : (
                   <>
                     <button className="btn ghost small" onClick={() => void copy(s.id)}><Icon name={copied === s.id ? 'check' : 'copy'} size={15} /> {copied === s.id ? 'Copied' : 'Copy link'}</button>
                     <button className="btn ghost small" onClick={() => void actions.openShared([s.id], false)}>Open</button>
-                    <button className="icon-btn" onClick={() => setConfirm(s.id)} aria-label={`Delete ${s.title}`} title="Delete from the server (the artist's link stops working)"><Icon name="trash" size={16} /></button>
+                    <button className="btn ghost small" disabled={working} onClick={() => { coverFor.current = s.id; coverRef.current?.click(); }}>{s.cover ? 'Change cover' : 'Add cover'}</button>
+                    <button className="icon-btn" onClick={() => setConfirm(s.id)} aria-label={`Delete ${s.title}`} title={g.length > 1 ? 'Delete this version from the server' : "Delete from the server (the artist's link stops working)"}><Icon name="trash" size={16} /></button>
                   </>
                 )}
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

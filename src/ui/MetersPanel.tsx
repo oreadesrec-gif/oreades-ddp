@@ -185,11 +185,11 @@ export function RackNumbers({ master }: { master: Master }) {
   const m = useMemo(() => (a ? measure(a, start, end) : null), [a, start, end]);
   const ok = metering && !!a?.loudness && !!m;
   const cell = (label: string, value: string, unit: string, cls = '', hint?: string) => (
-    <div className={'num ' + cls} title={hint}><span className="n-label">{label}</span><span className="n-value">{value}<i>{unit}</i></span></div>
+    <div className={'mx-num ' + cls} title={hint}><span className="n-label">{label}</span><span className="n-value">{value}<i>{unit}</i></span></div>
   );
   return (
     <>
-      <div className="num-ctl">
+      <div className="mx-ctl">
         <label className="switch"><input type="checkbox" checked={metering} onChange={(e) => actions.setMetering(e.target.checked)} /><span className="sw" /><span>Loudness</span></label>
         {metering && multi && (
           <div className="seg small" role="group" aria-label="Measurement scope">
@@ -198,10 +198,10 @@ export function RackNumbers({ master }: { master: Master }) {
           </div>
         )}
       </div>
-      {!metering ? <p className="num-msg">Loudness measurement is off.</p>
-        : !ok ? <p className="num-msg">{master.analysisError ? 'Analysis failed.' : `Measuring… ${Math.round((master.analysisProgress ?? 0) * 100)}%`}</p>
+      {!metering ? <p className="mx-msg">Loudness measurement is off.</p>
+        : !ok ? <p className="mx-msg">{master.analysisError ? 'Analysis failed.' : `Measuring… ${Math.round((master.analysisProgress ?? 0) * 100)}%`}</p>
         : (
-          <div className="nums">
+          <div className="mx-nums">
             {cell('Integrated', fmtDb(m!.integrated), 'LUFS', 'lead', 'Programme loudness (ITU-R BS.1770-4, gated)')}
             {cell('Range', m!.lra.toFixed(1), 'LU', '', 'Loudness range (EBU Tech 3342)')}
             {cell('True peak', fmtDb(m!.truePeak, 1), 'dBTP', m!.truePeak > 0 ? 'bad' : '', 'Highest inter-sample peak')}

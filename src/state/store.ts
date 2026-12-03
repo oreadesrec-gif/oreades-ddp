@@ -9,7 +9,7 @@ import { BUILTIN_PROFILES, type Profile } from '../core/qc';
 import AnalysisWorker from '../core/analysis.worker?worker';
 import { offline } from '../core/offline';
 import { buildBundle, openBundle, RemoteBlob } from '../core/bundle';
-import { getToken, server, ServerError, type SharedMaster } from '../core/server';
+import { getToken, prepareCover, server, ServerError, type Note, type SharedMaster, type VersionRef } from '../core/server';
 
 export type Panel = 'tracks' | 'review' | 'scope' | 'meters' | 'qc' | 'ab' | 'info';
 export type Look = 'ink' | 'paper';
@@ -22,12 +22,15 @@ interface Settings {
   metering: boolean; profileId: string; customProfiles: Profile[]; volume: number; abMatch: boolean;
   look: Look; scopes: boolean; waveSize: 's' | 'm' | 'l';
 }
-const SETTINGS_KEY = 'ddp-pocket-settings-v1';
+const SETTINGS_KEY = 'ddp-pocket-settings-v1', WAVE_KEY = 'ddp-pocket-timeline';
 function loadSettings(): Settings {
   const def: Settings = { metering: true, profileId: 'cd', customProfiles: [], volume: 1, abMatch: true, look: 'ink', scopes: true, waveSize: 'm' };
   try {
     const v = { ...def, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') };
     if (!LOOKS.some((l) => l.id === v.look)) v.look = def.look; // looks from earlier versions
+    // Timeline height: the user's own choice if they made one, otherwise small on phones.
+    const w = localStorage.getItem(WAVE_KEY);
+    v.waveSize = w === 's' || w === 'm' || w === 'l' ? w : window.matchMedia('(max-width: 860px)').matches ? 's' : 'm';
     return v;
   } catch { return def; }
 }
@@ -61,6 +64,14 @@ interface State extends Settings {
   reviewOpen: boolean;
   /** Shared masters kept on this device. */
   offline: SharedMaster[];
+  /** What the server says about each opened share (cover, version…). */
+  shareInfo: Record<string, SharedMaster>;
+  /** Versions of the album behind each opened share, oldest first. */
+  versions: Record<string, VersionRef[]>;
+  /** Timeline clicks leave a comment instead of moving the playhead (artist). */
+  commentMode: boolean;
+  /** The artist's comments not sent yet, per share. */
+  notes: Record<string, Note[]>;
 }
 
 export const useStore = create<State>(() => ({
@@ -68,9 +79,14 @@ export const useStore = create<State>(() => ({
   masters: [], activeId: null, compareId: null, side: 'A', abTrimDb: 0, abOffsetSec: 0,
   playing: false, monitor: 'stereo', meterScope: 'album', trackIndex: 0, inPause: false,
   busy: null, errors: [], panel: 'tracks', outputRate: null, resampling: false,
-  artist: false, linkError: null, producer: { configured: null, signedIn: !!getToken(), shares: [], free: null }, shared: {}, reviewOpen: false, offline: offline.list(),
+  artist: false, linkError: null, producer: { configured: null, signedIn: !!getToken(), shares: [], free: null }, shared: {}, reviewOpen: false, offline: offline.list(), shareInfo: {}, versions: {}, commentMode: false, notes: {},
 }));
 const set = useStore.setState, get = useStore.getState;
+const NOTES_KEY = 'ddp-pocket-notes-';
+function loadNotes(shareId: string): Note[] {
+  try { const v = JSON.parse(localStorage.getItem(NOTES_KEY + shareId) ?? '[]'); return Array.isArray(v) ? v.filter((n) => typeof n?.t === 'number' && typeof n?.text === 'string') : []; } catch { return []; }
+}
+function saveNotes(shareId: string, notes: Note[]) { try { localStorage.setItem(NOTES_KEY + shareId, JSON.stringify(notes)); } catch { /* private mode */ } }
 document.documentElement.dataset.theme = get().look;
 
 useStore.subscribe((s) => {
@@ -361,17 +377,25 @@ export const actions = {
   setPanel(panel: Panel) { set({ panel }); },
   setReview(reviewOpen: boolean) { set({ reviewOpen }); },
   setLook(look: Look) { set({ look }); },
-  setWaveSize(waveSize: 's' | 'm' | 'l') { set({ waveSize }); },
+  setWaveSize(waveSize: 's' | 'm' | 'l') { set({ waveSize }); try { localStorage.setItem(WAVE_KEY, waveSize); } catch { /* private mode */ } },
   toggleScopes() { set((s) => ({ scopes: !s.scopes })); },
   setMeterScope(meterScope: 'album' | 'track') { set({ meterScope }); },
   dismissErrors() { set({ errors: [] }); },
 
   // ------------------------------------------------------------ share links (artist side)
-  async openShared(ids: string[], asArtist = true) {
+  async openShared(ids: string[], asArtist = true, latest = asArtist) {
     set({ artist: asArtist, linkError: null });
-    for (const id of ids) {
+    for (let id of ids) {
       try {
         set({ busy: { label: 'Opening master' } });
+        let vers: VersionRef[] = [];
+        try {
+          vers = await server.versions(id);
+          // The link an artist received always opens the latest version of the album.
+          if (latest && vers.length && vers[vers.length - 1].id !== id) id = vers[vers.length - 1].id;
+        } catch { /* offline, or withdrawn: handled below */ }
+        const already = Object.entries(get().shared).find(([, v]) => v === id)?.[0];
+        if (already && get().masters.some((m) => m.id === already)) { await actions.activate(already); continue; }
         let info = offline.meta(id);
         let blob = await offline.get(id);
         try { info = await server.info(id); }
@@ -430,6 +454,8 @@ export const actions = {
           shared: { ...s.shared, ...Object.fromEntries(masters.map((m) => [m.id, id])) },
         }));
         sharedInfo.set(id, info!);
+        const group = vers.length ? vers : [{ id, version: info!.version ?? 1, created: info!.created }];
+        set((s) => ({ shareInfo: { ...s.shareInfo, [id]: info! }, versions: { ...s.versions, ...Object.fromEntries(group.map((v) => [v.id, group])) }, notes: { ...s.notes, [id]: loadNotes(id) } }));
       } catch (e) {
         if (!asArtist) { set({ busy: null, errors: [message(e)] }); return; }
         set({ busy: null, linkError: e instanceof TypeError ? 'The server cannot be reached. Check your connection and reload.' : message(e), errors: [] });
@@ -437,6 +463,31 @@ export const actions = {
       }
     }
     set({ busy: null });
+  },
+  /** Open another version of the album being played. */
+  async openVersion(shareId: string) {
+    actions.pause();
+    await actions.openShared([shareId], get().artist, false);
+    const mid = Object.entries(get().shared).find(([, v]) => v === shareId)?.[0];
+    if (mid && get().activeId !== mid) await actions.activate(mid);
+  },
+  // ------------------------------------------------------------ comments on the timeline (artist)
+  setCommentMode(commentMode: boolean) { set({ commentMode }); },
+  addNote(shareId: string, t: number, text: string) {
+    const list = [...(get().notes[shareId] ?? []), { t: Math.round(t * 100) / 100, text: text.trim() }].sort((a, b) => a.t - b.t);
+    saveNotes(shareId, list); set((s) => ({ notes: { ...s.notes, [shareId]: list } }));
+  },
+  removeNote(shareId: string, index: number) {
+    const list = (get().notes[shareId] ?? []).filter((_, i) => i !== index);
+    saveNotes(shareId, list); set((s) => ({ notes: { ...s.notes, [shareId]: list } }));
+  },
+  clearNotes(shareId: string) { saveNotes(shareId, []); set((s) => ({ notes: { ...s.notes, [shareId]: [] } })); },
+  /** Set or remove the album picture (all versions of the album). */
+  async setCover(shareId: string, picture: Blob | null) {
+    await server.setCover(shareId, picture ? await prepareCover(picture) : null);
+    await actions.producerRefresh();
+    const fresh = get().producer.shares.find((x) => x.id === shareId);
+    if (fresh) set((s) => ({ shareInfo: { ...s.shareInfo, [shareId]: fresh } }));
   },
   /** Keep (or stop keeping) the shared master on this device. */
   async setOffline(masterId: string, keep: boolean) {
@@ -465,7 +516,9 @@ export const actions = {
         blob = new Blob(blobs);
         if (blob.size !== info.size) throw new Error('The download was interrupted. Try again.');
       }
-      await offline.save(info, blob, manifest);
+      let cover: Blob | null = null;
+      if (info.cover) { try { const r = await fetch(server.coverUrl(shareId, info.cover)); if (r.ok) cover = await r.blob(); } catch { /* optional */ } }
+      await offline.save(info, blob, manifest, cover);
     } else await offline.remove(shareId);
     set({ offline: offline.list() });
   },
@@ -497,7 +550,7 @@ export const actions = {
   },
   producerSignOut() { server.logout(); set((s) => ({ producer: { ...s.producer, signedIn: false, shares: [] } })); },
   /** Upload the master's original files and return the share link. */
-  async shareMaster(id: string, onProgress: (label: string, f: number) => void, title?: string, artist?: string): Promise<string> {
+  async shareMaster(id: string, onProgress: (label: string, f: number) => void, title?: string, artist?: string, opts: { cover?: Blob | null; group?: string } = {}): Promise<string> {
     const m = get().masters.find((x) => x.id === id), files = origins.get(id);
     if (!m || !files?.length) throw new Error('The original files of this master are no longer available. Open it again.');
     // Wait for the analysis: it travels with the upload so the artist does not have to redo it.
@@ -519,10 +572,14 @@ export const actions = {
     const { bundle, manifest } = buildBundle(ready, ddp ? [...ddp].map(([name, blob]) => ({ name, blob })) : files.length === 1 && ready.source.segments.every((s) => s.blob === files[0].blob) ? files.map((f) => ({ name: f.name, blob: f.blob })) : []);
     const sm = await server.upload(bundle, {
       title: title?.trim() || m.album.title || m.name, artist: artist?.trim() ?? m.album.performer ?? '', name: 'bundle.bin', kind: m.kind,
-      tracks: m.tracks.length, duration: m.source.frames / m.source.sampleRate, ring: ringOf(ready),
+      tracks: m.tracks.length, duration: m.source.frames / m.source.sampleRate, ring: ringOf(ready), ...(opts.group ? { group: opts.group } : {}),
     }, (f) => onProgress('Uploading', f), manifest);
+    if (opts.cover) { try { await server.setCover(sm.id, await prepareCover(opts.cover)); } catch { /* the album is shared; the picture can be added again */ } }
     set((s) => ({ shared: { ...s.shared, [id]: sm.id } }));
     await actions.producerRefresh();
+    const fresh = get().producer.shares.find((x) => x.id === sm.id) ?? sm;
+    const group = get().producer.shares.filter((x) => (x.group ?? x.id) === (fresh.group ?? fresh.id)).map((x) => ({ id: x.id, version: x.version ?? 1, created: x.created })).sort((a, b) => a.version - b.version);
+    set((s) => ({ shareInfo: { ...s.shareInfo, [sm.id]: fresh }, versions: { ...s.versions, [sm.id]: group.length ? group : [{ id: sm.id, version: 1, created: sm.created }] } }));
     return server.linkFor(sm.id);
   },
   async unshare(shareId: string) {
