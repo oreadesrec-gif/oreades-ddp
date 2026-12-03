@@ -37,10 +37,10 @@ function fft(re: Float32Array, im: Float32Array) {
   }
 }
 
-interface Theme { display: string; face: string; face2: string; ink: string; red: string; trace: string; grid: string; text: string; bg: string; needle: string }
+interface Theme { light: boolean; display: string; face: string; face2: string; ink: string; red: string; trace: string; grid: string; text: string; bg: string; needle: string }
 function readTheme(el: HTMLElement): Theme {
   const cs = getComputedStyle(el), v = (n: string) => cs.getPropertyValue(n).trim();
-  return { display: v('--display') || 'sans-serif', face: v('--dial-face'), face2: v('--dial-face2'), ink: v('--dial-ink'), red: v('--dial-red'), trace: v('--trace'), grid: v('--scope-grid'), text: v('--scope-text'), bg: v('--scope-bg'), needle: v('--dial-needle') };
+  return { light: v('--scheme') === 'light', display: v('--display') || 'sans-serif', face: v('--dial-face'), face2: v('--dial-face2'), ink: v('--dial-ink'), red: v('--dial-red'), trace: v('--trace'), grid: v('--scope-grid'), text: v('--scope-text'), bg: v('--scope-bg'), needle: v('--dial-needle') };
 }
 
 function setup(c: HTMLCanvasElement) {
@@ -261,7 +261,7 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
         if (live) {
           const pk = Math.max(pl, pr, 1e-4);
           gain += (Math.min(40, 0.62 / pk) - gain) * Math.min(1, dt * 2.5);
-          g.globalCompositeOperation = 'lighter'; g.fillStyle = theme.trace; g.globalAlpha = 0.28;
+          g.globalCompositeOperation = theme.light ? 'source-over' : 'lighter'; g.fillStyle = theme.trace; g.globalAlpha = theme.light ? 0.5 : 0.28;
           const s = rad * gain * Math.SQRT1_2;
           for (let i = N - Math.min(N, recent * 2); i < N; i++) {
             const l = buf[2 * i], r = buf[2 * i + 1];

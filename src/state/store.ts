@@ -12,11 +12,13 @@ import { buildBundle, openBundle, RemoteBlob } from '../core/bundle';
 import { getToken, server, ServerError, type SharedMaster } from '../core/server';
 
 export type Panel = 'tracks' | 'review' | 'scope' | 'meters' | 'qc' | 'ab' | 'info';
-export type Look = 'studio' | 'phosphor' | 'signal';
+export type Look = 'ivory' | 'brass' | 'midnight' | 'racing' | 'paper';
 export const LOOKS: { id: Look; name: string; swatch: string }[] = [
-  { id: 'studio', name: 'Heritage', swatch: 'linear-gradient(135deg, #f2e8cf 0 45%, #e0a04a 45% 60%, #100d0a 60%)' },
-  { id: 'phosphor', name: 'Phosphor', swatch: 'linear-gradient(135deg, #10201a 0 45%, #6ff0ae 45% 60%, #050907 60%)' },
-  { id: 'signal', name: 'Signal', swatch: 'linear-gradient(135deg, #ececea 0 45%, #ff5b2e 45% 60%, #0f1011 60%)' },
+  { id: 'ivory', name: 'Ivory & Ink', swatch: 'linear-gradient(135deg, #ece6d8 0 50%, #0d0c0b 50%)' },
+  { id: 'brass', name: 'Brass', swatch: 'linear-gradient(135deg, #b59a67 0 50%, #100e0b 50%)' },
+  { id: 'midnight', name: 'Midnight', swatch: 'linear-gradient(135deg, #c2a878 0 50%, #0a0c11 50%)' },
+  { id: 'racing', name: 'Racing Green', swatch: 'linear-gradient(135deg, #ebe6d6 0 50%, #111a15 50%)' },
+  { id: 'paper', name: 'Paper', swatch: 'linear-gradient(135deg, #1d1a15 0 50%, #efe9dc 50%)' },
 ];
 
 interface Settings {
@@ -25,8 +27,12 @@ interface Settings {
 }
 const SETTINGS_KEY = 'ddp-pocket-settings-v1';
 function loadSettings(): Settings {
-  const def: Settings = { metering: true, profileId: 'cd', customProfiles: [], volume: 1, abMatch: true, look: 'studio', scopes: true };
-  try { return { ...def, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') }; } catch { return def; }
+  const def: Settings = { metering: true, profileId: 'cd', customProfiles: [], volume: 1, abMatch: true, look: 'ivory', scopes: true };
+  try {
+    const v = { ...def, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') };
+    if (!LOOKS.some((l) => l.id === v.look)) v.look = def.look; // looks from earlier versions
+    return v;
+  } catch { return def; }
 }
 
 interface State extends Settings {

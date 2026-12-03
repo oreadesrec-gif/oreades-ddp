@@ -1,33 +1,58 @@
 /* DDP Pocket — every colour comes from the theme tokens below. */
-:root, [data-theme='studio'] {
-  /* Heritage: modern layout, vintage materials — espresso panels, ivory backlit dials, amber lamp, serif titles */
-  --bg: #0f0c09; --surface: #19150f; --text: #f0e7d6; --muted: #ab9f8b; --faint: #776c5b;
-  --accent: #e0a04a; --accent-ink: #1c1205; --sel: #efe5d0; --sel-ink: #17120b;
-  --trace: #f0b25c; --wave: rgba(214,198,170,.25); --glow: rgba(224,160,74,.16);
-  --dial-face: #f4ebd3; --dial-face2: #dccb9f; --dial-ink: #2a2216; --dial-red: #b8392b; --dial-needle: #1a140d;
-  --scope-bg: #120f0b; --scope-grid: rgba(240,222,190,.09); --scope-text: rgba(226,210,182,.5);
-  --good: #8cc49a; --warn: #e0b060; --bad: #e0705f; --info: #9bb3c9;
-  --display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif; --display-weight: 500; --legend: .16em; --grain: .07;
+:root, [data-theme='ivory'] {
+  /* Ivory & Ink: warm black, ivory does the talking, one thread of oxblood */
+  --bg: #0d0c0b; --surface: #151412; --text: #ece6d8; --muted: #a09a8d; --faint: #6f6a60;
+  --accent: #c9bfa8; --accent-ink: #14120e; --sel: #ece6d8; --sel-ink: #14120e;
+  --btn: #ece6d8; --btn-ink: #14120e;
+  --trace: #e2d9c4; --wave: rgba(214,204,184,.22); --glow: rgba(236,230,216,.06);
+  --dial-face: #f2ead6; --dial-face2: #ddd0ad; --dial-ink: #262118; --dial-red: #9c2f25; --dial-needle: #9c2f25;
+  --scope-bg: #100f0d; --scope-grid: rgba(236,226,204,.08); --scope-text: rgba(222,212,192,.48);
+  --good: #9db8a3; --warn: #cdb078; --bad: #c9736a; --info: #9aa9b8;
+  --display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif; --display-weight: 500; --legend: .16em; --grain: .06; --logo: none; --scheme: dark;
 }
-[data-theme='phosphor'] {
-  --display: var(--sans); --display-weight: 600; --legend: .08em; --grain: 0;
-  /* Phosphor: oscilloscope green on deep black */
-  --bg: #050907; --surface: #0b1310; --text: #dcebe3; --muted: #8fa89b; --faint: #5d7468;
-  --accent: #6ff0ae; --accent-ink: #03130b; --sel: #6ff0ae; --sel-ink: #03130b;
-  --trace: #6ff0ae; --wave: rgba(150,200,175,.24); --glow: rgba(111,240,174,.10);
-  --dial-face: #10201a; --dial-face2: #091410; --dial-ink: #9fe6c2; --dial-red: #ff7a66; --dial-needle: #e6fff3;
-  --scope-bg: #060d0a; --scope-grid: rgba(120,240,180,.10); --scope-text: rgba(150,220,185,.55);
-  --good: #6ff0ae; --warn: #e8c66a; --bad: #ff7a66; --info: #8fc7e8;
+[data-theme='brass'] {
+  /* Brass: espresso panels and a muted, aged brass — no orange */
+  --bg: #100e0b; --surface: #1a1712; --text: #ebe3d2; --muted: #a69c88; --faint: #746b5a;
+  --accent: #b59a67; --accent-ink: #17120a; --sel: #e9e0cc; --sel-ink: #17120a;
+  --btn: #b59a67; --btn-ink: #17120a;
+  --trace: #c8ad78; --wave: rgba(208,194,166,.22); --glow: rgba(181,154,103,.10);
+  --dial-face: #f1e8d0; --dial-face2: #d9c89f; --dial-ink: #2a2216; --dial-red: #a8382b; --dial-needle: #1a140d;
+  --scope-bg: #13100c; --scope-grid: rgba(235,220,190,.08); --scope-text: rgba(220,206,180,.48);
+  --good: #9cb89c; --warn: #cfae6c; --bad: #cc7566; --info: #9aacbd;
+  --display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif; --display-weight: 500; --legend: .16em; --grain: .06; --logo: none; --scheme: dark;
 }
-[data-theme='signal'] {
-  --display: var(--sans); --display-weight: 600; --legend: .08em; --grain: 0;
-  /* Signal: neutral graphite, light instrument faces, one signal-orange accent */
-  --bg: #0f1011; --surface: #17181a; --text: #f3f3f1; --muted: #a3a4a6; --faint: #6d6e71;
-  --accent: #ff5b2e; --accent-ink: #1a0803; --sel: #f3f3f1; --sel-ink: #101112;
-  --trace: #ff6a3d; --wave: rgba(200,202,206,.26); --glow: rgba(255,91,46,.10);
-  --dial-face: #ececea; --dial-face2: #cfcfcb; --dial-ink: #191a1b; --dial-red: #ff3b1f; --dial-needle: #101112;
-  --scope-bg: #121315; --scope-grid: rgba(255,255,255,.07); --scope-text: rgba(215,216,220,.5);
-  --good: #6fcf97; --warn: #f2c063; --bad: #ff6b5b; --info: #8fb4e0;
+[data-theme='midnight'] {
+  /* Midnight: deep blue-black against warm ivory dials and soft brass */
+  --bg: #0a0c11; --surface: #11141b; --text: #e8e6e0; --muted: #9a9ea8; --faint: #666b77;
+  --accent: #c2a878; --accent-ink: #12100a; --sel: #e8e6e0; --sel-ink: #0e1016;
+  --btn: #e8e6e0; --btn-ink: #0e1016;
+  --trace: #d3bb8c; --wave: rgba(176,186,206,.24); --glow: rgba(120,140,190,.10);
+  --dial-face: #f1ead8; --dial-face2: #dacdaa; --dial-ink: #1f2330; --dial-red: #a8382b; --dial-needle: #171a24;
+  --scope-bg: #0c0e14; --scope-grid: rgba(190,200,230,.08); --scope-text: rgba(196,202,220,.5);
+  --good: #94b8a6; --warn: #cdb078; --bad: #cf7a70; --info: #8fa6c8;
+  --display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif; --display-weight: 500; --legend: .16em; --grain: .05; --logo: none; --scheme: dark;
+}
+[data-theme='racing'] {
+  /* Racing green: dark British green, cream and brass — old hi-fi and club leather */
+  --bg: #0a100d; --surface: #111a15; --text: #ebe6d6; --muted: #9ba596; --faint: #667263;
+  --accent: #bfa46c; --accent-ink: #11140c; --sel: #ebe6d6; --sel-ink: #0e140f;
+  --btn: #ebe6d6; --btn-ink: #0e140f;
+  --trace: #cdb47e; --wave: rgba(190,204,186,.22); --glow: rgba(120,170,130,.08);
+  --dial-face: #f1ead4; --dial-face2: #d8cba3; --dial-ink: #1c2a20; --dial-red: #a8382b; --dial-needle: #14201a;
+  --scope-bg: #0b120e; --scope-grid: rgba(200,225,200,.08); --scope-text: rgba(200,214,196,.5);
+  --good: #9dc0a0; --warn: #cdb078; --bad: #cf7a70; --info: #94aebf;
+  --display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif; --display-weight: 500; --legend: .16em; --grain: .06; --logo: none; --scheme: dark;
+}
+[data-theme='paper'] {
+  /* Paper: a light look — cream stock, ink, instruments like a chart recorder */
+  --bg: #efe9dc; --surface: #f8f4ea; --text: #1d1a15; --muted: #6a6457; --faint: #958e7f;
+  --accent: #8a2f24; --accent-ink: #fbf6ec; --sel: #1d1a15; --sel-ink: #f6f1e6;
+  --btn: #1d1a15; --btn-ink: #f6f1e6;
+  --trace: #8a2f24; --wave: rgba(40,34,24,.26); --glow: rgba(60,40,10,.05);
+  --dial-face: #fbf6ea; --dial-face2: #ece2c9; --dial-ink: #231f18; --dial-red: #8a2f24; --dial-needle: #8a2f24;
+  --scope-bg: #f3eee2; --scope-grid: rgba(40,34,24,.09); --scope-text: rgba(50,44,34,.55);
+  --good: #3f7a55; --warn: #9a6b17; --bad: #a83a2e; --info: #3f5f86;
+  --display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif; --display-weight: 500; --legend: .16em; --grain: .05; --logo: invert(1); --scheme: light;
 }
 :root {
   --t4: color-mix(in srgb, var(--text) 4%, transparent); --t7: color-mix(in srgb, var(--text) 7%, transparent);
@@ -37,7 +62,7 @@
   --sans: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --r: 18px; --gap: 10px;
-  color-scheme: dark;
+  color-scheme: var(--scheme, dark);
 }
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
@@ -503,3 +528,38 @@ details[open].pcard > summary svg { transform: rotate(180deg); }
   .tp-side { display: none; }
   .tp-play { width: 50px; height: 50px; } .tp-btn { width: 40px; height: 40px; }
 }
+
+/* ===================================================================== */
+/* Restraint: neutral surfaces, the accent only in small touches          */
+/* ===================================================================== */
+.brand img, .hero-logo { filter: var(--logo); }
+.btn.solid { background: var(--btn); color: var(--btn-ink); }
+.btn.solid:hover { filter: brightness(1.06); }
+.tp-play, .tp-play:hover { background: var(--btn); color: var(--btn-ink);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 0 0 4px var(--surface), 0 0 0 5px var(--line2), 0 8px 22px rgba(0,0,0,.28); }
+.tp-clock { text-shadow: none; }
+.card, .wave, .scope, .transport { box-shadow: inset 0 1px 0 var(--t7), 0 1px 2px rgba(0,0,0,.18); }
+.gonio-box, .spectrum-box, .o-wave .wave { box-shadow: inset 0 0 0 1px var(--t4); }
+.vu-faces canvas { box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), 0 2px 8px rgba(0,0,0,.22); }
+.app { background: radial-gradient(1100px 460px at 50% -220px, var(--glow), transparent 70%), var(--bg); }
+/* Cover placeholder: quiet monogram instead of a coloured tile */
+.band-cover, .cover { background: var(--t7); color: var(--accent); box-shadow: inset 0 0 0 1px var(--line2); font-family: var(--display); }
+/* Status: a small coloured mark on a neutral ground */
+.answer { background: var(--t4); border-color: var(--line2); color: var(--text); }
+.answer svg { color: var(--c); flex: none; }
+.answer strong { color: var(--text); }
+.badge { background: var(--t7); color: var(--muted); }
+.badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--c); flex: none; }
+.badge svg { display: none; }
+.verdict { background: var(--t4); border-color: var(--line2); }
+.verdict strong { color: var(--text); }
+.verdict strong::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--v); margin-right: 9px; vertical-align: 2px; }
+.track.active { background: var(--t7); }
+.track.active .t-num { color: var(--accent); }
+.t-bar span, .progress span, .bar span { background: var(--accent); }
+.readout.hero { background: var(--t4); border-color: var(--line2); }
+.readout.hero .r-value { color: var(--text); }
+.album-card:hover { border-color: var(--line2); }
+.steps li.done label { border-color: var(--line2); background: var(--t7); }
+.chip.on { background: var(--sel); color: var(--sel-ink); }
+.c-bar { background: var(--trace); }
