@@ -75,6 +75,7 @@ useStore.subscribe((s) => {
 });
 
 export const engine = new Engine();
+(globalThis as any).__ddpEngine = engine; // for diagnostics
 const ddpFiles = new Map<string, Map<string, Blob>>();
 const workers = new Map<string, Worker>();
 const origins = new Map<string, NamedBlob[]>();

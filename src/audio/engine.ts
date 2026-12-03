@@ -101,16 +101,21 @@ export class Engine {
     this.feeding = true;
     try {
       for (;;) {
-        const target = this.ctx.sampleRate * (this.playing ? 2.5 : 0.6);
-        if (this.fedLast || this.buffered >= target) break;
+        // How far ahead of the playhead audio has been queued, in seconds. Measured from
+        // positions rather than from the audio thread's queue reports, which lag behind what
+        // was just sent and used to cause several seconds of over-buffering.
+        const lead = (this.feedPos - this.position) / this.desc.sampleRate;
+        if (this.fedLast || lead >= (this.playing ? 2.5 : 0.6)) break;
         const gen = this.gen, desc = this.desc, reader = this.reader, start = this.feedPos;
         const want = Math.round(desc.sampleRate * 0.25);
         const data = await reader.read(start, want);
         if (gen !== this.gen || !this.node) continue; // a seek happened while reading
         const frames = data.length >> 1;
         const last = start + frames >= desc.frames;
+        // Keep what the instruments may still need: everything from 2 s behind the playhead on.
         this.recent.push({ pos: start, data: data.slice() });
-        if (this.recent.length > 24) this.recent.shift();
+        const keepFrom = this.position - 2 * desc.sampleRate;
+        while (this.recent.length > 1 && (this.recent[0].pos + (this.recent[0].data.length >> 1) < keepFrom || this.recent.length > 240)) this.recent.shift();
         let out = data, step = 1;
         if (this.resampler) { out = this.resampler.process(data); step = this.resampler.step; }
         this.feedPos = start + frames;
@@ -182,17 +187,22 @@ export class Engine {
    * The `n` source frames just played (interleaved stereo), for meters and scopes.
    * Returns false when nothing is playing, leaving `out` untouched.
    */
+  /** Diagnostics for the live instruments. */
+  readonly stats = { peeks: 0, empty: 0, partial: 0 };
+
   peek(out: Float32Array): boolean {
     if (!this.playing) return false;
+    this.stats.peeks++;
     const n = out.length >> 1, end = Math.floor(this.livePosition), start = end - n;
     out.fill(0);
-    let any = false;
+    let any = false, covered = 0;
     for (const c of this.recent) {
       const cn = c.data.length >> 1, a = Math.max(start, c.pos), b = Math.min(end, c.pos + cn);
       if (b <= a) continue;
       out.set(c.data.subarray((a - c.pos) * 2, (b - c.pos) * 2), (a - start) * 2);
-      any = true;
+      any = true; covered += b - a;
     }
+    if (!any) this.stats.empty++; else if (covered < n) this.stats.partial++;
     return any;
   }
 
