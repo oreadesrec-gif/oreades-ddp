@@ -145,7 +145,7 @@ export function Disc({ master }: { master: Master }) {
       <canvas ref={canvas} aria-label="Album disc. Click or drag on the ring to move through the album." />
       <div className="disc-sheen" aria-hidden="true" />
       <div className="disc-center">
-        <span className="dc-k">{hover !== null ? 'Go to' : master.kind === 'ddp' ? (inPause ? 'Pause before' : 'Track') : 'Playing'}</span>
+        <span className="dc-k">{hover !== null ? 'Go to' : master.kind === 'ddp' ? (inPause ? 'Pause' : 'Track') : 'Playing'}</span>
         <strong>{String(shown.number).padStart(2, '0')}</strong>
         {hover !== null ? <span className="dc-t dc-title">{shown.title || `Track ${shown.number}`}</span> : <span ref={timeRef} className="dc-t mono">00:00:00</span>}
       </div>
