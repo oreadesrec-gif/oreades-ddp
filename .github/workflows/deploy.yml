@@ -1,0 +1,45 @@
+# Builds DDP Pocket and uploads it to the web hosting by FTP.
+# Required repository secrets: FTP_SERVER, FTP_USERNAME, FTP_PASSWORD.
+# Files uploaded by hand (for example masters/*.zip) are never touched.
+name: Deploy
+
+on:
+  push:
+    branches: [main, claude/affectionate-allen-ovlj6y]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Check FTP settings
+        id: ftp
+        env:
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          if [ -n "$FTP_PASSWORD" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; else echo "::warning::FTP secrets are not set: build succeeded, nothing was uploaded."; fi
+      - name: Upload to hosting
+        if: steps.ftp.outputs.ready == 'true'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./dist/
+          server-dir: ${{ vars.FTP_DIR || 'sites/ddp.oreades-rec.com/' }}
