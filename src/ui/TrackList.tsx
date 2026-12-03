@@ -25,7 +25,7 @@ export function TrackList({ master }: { master: Master }) {
       <li className="ln-head" aria-hidden="true">
         <span>No.</span><span>Title</span>
         {anyIsrc && <span>ISRC</span>}
-        {ddp && <><span title="Position of the track on the disc (INDEX 01), in minutes:seconds:frames">Starts at</span><span title="Silence before the track (INDEX 00 to INDEX 01)">Pause before</span></>}
+        {ddp && <><span title="Position of the track on the disc (INDEX 01), in minutes:seconds:frames">Starts at</span><span title="Silence before the track (INDEX 00 to INDEX 01)">Pause</span></>}
         <span className="r">Length</span>
       </li>
       {master.tracks.map((t, i) => {

@@ -55,6 +55,7 @@ export function App() {
   const signedIn = useStore((s) => s.producer.signedIn);
   const isShared = useStore((s) => !!(s.activeId && s.shared[s.activeId]));
   const [producerOpen, setProducerOpen] = useState(false);
+  const reviewOpen = useStore((s) => s.reviewOpen);
   const saved = useStore((s) => s.offline);
   const activeShare = useStore((s) => (s.activeId ? s.shared[s.activeId] : undefined));
   const isOffline = !!activeShare && saved.some((m) => m.id === activeShare);
@@ -169,7 +170,7 @@ export function App() {
           </div>
         )}
         <span className="grow" />
-        <button className="btn ghost" onClick={nextLook} title="Change the look of the app" aria-label={`Look: ${look}. Click to change.`}><span className="look-dot" style={{ background: LOOKS.find((l) => l.id === look)!.swatch }} /><span className="hide-s">{LOOKS.find((l) => l.id === look)!.name}</span></button>
+        <button className="btn ghost" onClick={nextLook} title="Change the look of the app" aria-label={`Look: ${look}. Click to change.`}><span className="look-dot" style={{ background: LOOKS.find((l) => l.id === look)!.swatch }} /></button>
         {artist ? (
           <>
             <span className="pill hide-s">Shared master · read-only</span>
@@ -224,7 +225,7 @@ export function App() {
                 </ul>
                 <div className="h-actions">
                   {artist
-                    ? <button className="btn solid big" onClick={() => document.getElementById('review')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Review and approve</button>
+                    ? <button className="btn solid big" onClick={() => actions.setReview(true)}>Review and approve</button>
                     : activeShare
                       ? <><span className={'badge b-' + review.key}>{review.label}</span><button className="btn ghost" onClick={() => setProducerOpen(true)}><Icon name="copy" size={15} /> Artist link</button></>
                       : signedIn && <button className="btn solid big" onClick={() => setProducerOpen(true)}><Icon name="share" size={17} /> Share with the artist</button>}
@@ -255,12 +256,12 @@ export function App() {
                 <section className="tracklist">
                   <header className="sec"><h2>Tracks</h2><span className="fine">Tap a title to play it</span></header>
                   <TrackList master={master} />
-                  {master.kind === 'ddp' && <p className="fine foot">“Starts at” is the position on the disc, in minutes:seconds:frames (75 frames per second). “Pause before” is the silence the listener hears before the track.</p>}
+                  {master.kind === 'ddp' && <p className="fine foot">“Starts at” is the position on the disc, in minutes:seconds:frames (75 frames per second). “Pause” is the silence the listener hears before the track.</p>}
                 </section>
                 <div className="side">
-                  {(artist || activeShare) && (
-                    <section id="review" className={'slip' + (artist ? '' : ' producer')}>
-                      <h2>{artist ? 'Approval' : 'Artist feedback'}</h2>
+                  {!artist && activeShare && (
+                    <section className="slip producer">
+                      <h2>Artist feedback</h2>
                       <ReviewPanel master={master} />
                     </section>
                   )}
@@ -294,6 +295,13 @@ export function App() {
         </>
       )}
 
+      {artist && master && activeShare && reviewOpen && (
+        <aside className="slip drawer" aria-label="Approval">
+          <header><h2>Approval</h2><button className="icon-btn" onClick={() => actions.setReview(false)} aria-label="Close"><Icon name="close" /></button></header>
+          <p className="fine">Keep listening while you write: the player stays available.</p>
+          <ReviewPanel master={master} />
+        </aside>
+      )}
       {producerOpen && <ProducerSheet onClose={() => setProducerOpen(false)} />}
       {busy && (
         <div className="busy" role="status">

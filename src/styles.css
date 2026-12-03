@@ -1029,3 +1029,34 @@ body { font-size: 15px; }
   .h-actions { margin-top: 2px; } .btn.big { height: 46px; padding: 0 24px; }
   .sleeve { gap: 22px; padding-top: 6px; }
 }
+
+/* ===================================================================== */
+/* Pass on a real 18-track album                                          */
+/* ===================================================================== */
+.liner.has-isrc { --cols: 28px minmax(0, 1fr) 126px 52px; }
+.liner.is-ddp { --cols: 28px minmax(0, 1fr) 70px 54px 52px; }
+.liner.is-ddp.has-isrc { --cols: 28px minmax(0, 1fr) 126px 70px 54px 52px; }
+.ln-head, .ln { column-gap: 14px; }
+.ln { padding: 12px 4px 11px; }
+.ln-title { font-size: 16px; line-height: 1.3; text-wrap: pretty; }
+.ln-f { font-size: 13px; }
+.ln .t-bar { left: 46px; }
+.tool-left .vu-faces { height: 290px; }
+.tool-left .num.lead .n-value { font-size: 34px; }
+.tool-left .rk-strip { gap: 10px; padding: 12px 16px 14px; }
+/* The approval sheet: a paper drawer that leaves the player usable */
+.app > .slip.drawer { position: fixed; z-index: 30; top: 0; right: 0; bottom: 81px; width: min(460px, 100%); overflow-y: auto; transform: none; border-radius: 0; padding: 20px 24px 28px;
+  box-shadow: -24px 0 60px rgba(0,0,0,.45); animation: drawer .35s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes drawer { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+.slip.drawer > header { display: flex; align-items: center; justify-content: space-between; }
+.slip.drawer .icon-btn { color: var(--paper-ink); }
+.tp-review { height: 40px; text-transform: uppercase; letter-spacing: .1em; font-size: 12px; font-stretch: 88%; border-radius: 2px; background: var(--accent); color: var(--accent-ink); }
+.look-dot { margin: 0 -2px; }
+@media (max-width: 1240px) { .tool-left .vu-faces { height: 170px; } }
+@media (max-width: 860px) {
+  .app > .slip.drawer { bottom: 0; width: 100%; padding-bottom: 130px; z-index: 9; }
+  .transport { grid-template-areas: 'info main' 'side side'; } .tp-side { display: flex; } .tp-side > :not(.tp-review) { display: none; }
+  .tp-review { width: 100%; height: 42px; }
+  .tool-left .vu-faces { height: 124px; }
+}
+@media (max-width: 860px) { .tp-side:not(:has(.tp-review)) { display: none; } }

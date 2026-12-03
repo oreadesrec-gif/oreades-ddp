@@ -22,6 +22,8 @@ export function Transport({ master }: { master: Master }) {
   const volume = useStore((s) => s.volume);
   const hasB = useStore((s) => !!s.compareId);
   const side = useStore((s) => s.side);
+  const canReview = useStore((s) => s.artist && !!s.shared[master.id]);
+  const reviewOpen = useStore((s) => s.reviewOpen);
   const timeRef = useRef<HTMLSpanElement>(null);
   const absRef = useRef<HTMLSpanElement>(null);
   const t = master.tracks[trackIndex] ?? master.tracks[0];
@@ -56,6 +58,7 @@ export function Transport({ master }: { master: Master }) {
         <button className="tp-btn" onClick={actions.next} aria-label="Next track" title="Next (↓)"><Icon name="next" size={22} /></button>
       </div>
       <div className="tp-side">
+        {canReview && <button className="btn solid tp-review" onClick={() => actions.setReview(!reviewOpen)}><Icon name="check" size={16} /> {reviewOpen ? 'Close approval' : 'Approve or comment'}</button>}
         {hasB && (
           <div className="seg ab" role="group" aria-label="A/B">
             <button className={side === 'A' ? 'on' : ''} onClick={() => actions.setSide('A')}>A</button>

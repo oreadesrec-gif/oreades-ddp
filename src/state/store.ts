@@ -57,6 +57,8 @@ interface State extends Settings {
   producer: { configured: boolean | null; signedIn: boolean; shares: SharedMaster[]; free: number | null };
   /** Master id -> share id, for masters already on the server. */
   shared: Record<string, string>;
+  /** The artist's approval sheet is open. */
+  reviewOpen: boolean;
   /** Shared masters kept on this device. */
   offline: SharedMaster[];
 }
@@ -66,7 +68,7 @@ export const useStore = create<State>(() => ({
   masters: [], activeId: null, compareId: null, side: 'A', abTrimDb: 0, abOffsetSec: 0,
   playing: false, monitor: 'stereo', meterScope: 'album', trackIndex: 0, inPause: false,
   busy: null, errors: [], panel: 'tracks', outputRate: null, resampling: false,
-  artist: false, linkError: null, producer: { configured: null, signedIn: !!getToken(), shares: [], free: null }, shared: {}, offline: offline.list(),
+  artist: false, linkError: null, producer: { configured: null, signedIn: !!getToken(), shares: [], free: null }, shared: {}, reviewOpen: false, offline: offline.list(),
 }));
 const set = useStore.setState, get = useStore.getState;
 document.documentElement.dataset.theme = get().look;
@@ -265,7 +267,8 @@ export const actions = {
     const m = get().masters.find((x) => x.id === id);
     if (!m) return;
     engine.pause();
-    set((s) => ({ activeId: id, side: 'A', compareId: s.compareId === id ? null : s.compareId, trackIndex: 0, inPause: false, abOffsetSec: 0 }));
+    const at = locate(m.tracks, 0);
+    set((s) => ({ activeId: id, side: 'A', compareId: s.compareId === id ? null : s.compareId, trackIndex: at.index, inPause: at.inPause, abOffsetSec: 0 }));
     transport.pos = 0;
     await engine.setSource(m.source, 0, wantRate());
     applyGain();
@@ -356,6 +359,7 @@ export const actions = {
   },
   deleteProfile(id: string) { set((s) => ({ customProfiles: s.customProfiles.filter((p) => p.id !== id), profileId: s.profileId === id ? 'cd' : s.profileId })); },
   setPanel(panel: Panel) { set({ panel }); },
+  setReview(reviewOpen: boolean) { set({ reviewOpen }); },
   setLook(look: Look) { set({ look }); },
   setWaveSize(waveSize: 's' | 'm' | 'l') { set({ waveSize }); },
   toggleScopes() { set((s) => ({ scopes: !s.scopes })); },
