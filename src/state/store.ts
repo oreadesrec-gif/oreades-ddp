@@ -403,7 +403,7 @@ export const actions = {
               blob = new Blob(blobs);
             } catch (e) {
               if (!(e instanceof TypeError)) throw e;
-              throw new Error(`"${info!.title}" was shared with an earlier version of DDP Pocket and must be downloaded in full (${Math.round(info!.size / 1e6)} MB), which this device or connection could not complete. ` +
+              throw new Error(`"${info!.title}" was shared with an earlier version of DDP Pocket and must be downloaded in full (${(info!.size / (1 << 20)).toFixed(0)} MB), which this device or connection could not complete. ` +
                 (asArtist ? 'Ask the studio to share it again: it will then open instantly.' : 'Delete it and share it again from a computer: it will then open instantly, on phones too.'));
             }
           }
