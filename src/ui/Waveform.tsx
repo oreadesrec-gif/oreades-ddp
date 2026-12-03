@@ -302,14 +302,23 @@ export function Waveform({ master, fold }: { master: Master; fold?: Fold }) {
       return -1;
     };
 
+    // The samples themselves are read once the view has settled, so a zoom in several steps
+    // (or a streamed master on a slow connection) fetches only the part that ends up on screen.
+    // rawSince: when the view last moved. rawWait: since when samples have been wanted (0: not waiting).
+    let rawKey = '', rawSince = 0, rawWait = 0;
     const ensureRaw = () => {
       const v = view.current, r = raw.current, m = masterRef.current;
       const bucket = m.analysis?.wave.bucket ?? 512;
-      if (v.fpp >= bucket / 2 && mipsRef.current) return false;
+      if (v.fpp >= bucket / 2 && mipsRef.current) { rawWait = 0; return false; }
       const a = Math.floor(v.left), b = Math.ceil(v.left + v.w * v.fpp);
-      if (a >= r.start && b <= r.end) return true;
+      if (a >= r.start && b <= r.end) { rawWait = 0; return true; }
       if (b - a > 6_000_000) return false; // no overview yet and zoomed far out
-      if (!r.pending) {
+      const now = performance.now(), key = `${v.left}|${v.fpp}`;
+      if (key !== rawKey) { rawKey = key; rawSince = now; }
+      if (!rawWait) rawWait = now;
+      // Settled for a moment, or moving for so long that something should be shown anyway
+      if (!r.pending && (now - rawSince >= 140 || now - rawWait >= 900)) {
+        rawWait = 0;
         r.pending = true;
         const token = ++r.token, span = Math.max(b - a, 64);
         const s = Math.max(0, a - span), e = Math.min(frames, b + span);
@@ -388,6 +397,8 @@ export function Waveform({ master, fold }: { master: Master; fold?: Fold }) {
           if (x > W * 0.9 || x < 0) { v.left = pos - W * 0.1 * v.fpp; clampView(); }
         }
         const useRaw = ensureRaw();
+        // Zoomed past what the stored outline can show, and the samples have not arrived yet
+        const loading = !!mp && !useRaw && v.fpp < (m.analysis?.wave.bucket ?? 512) / 2;
         const picked = scaleRef.current, sc: Drawn = picked === 'auto' ? fitted() : picked, hv = hover.current;
         const hvRow = !hv ? '' : hv.y < rulerH ? 'r' : hv.y < top ? 'h' : 'l';
         const hvTrack = hv && hvRow === 'h' ? trackAt(hv.x) : -1;
@@ -542,7 +553,9 @@ export function Waveform({ master, fold }: { master: Master; fold?: Fold }) {
               c.globalAlpha = 0.45; c.lineWidth = 1; c.stroke(stems); c.globalAlpha = 1;
               c.fillStyle = C.head; c.fill(dots);
             };
+            sA.globalAlpha = sB.globalAlpha = loading ? 0.35 : 1;
             paint(sA, C.env, C.body); paint(sB, C.pEnv, C.pBody);
+            sA.globalAlpha = sB.globalAlpha = 1;
           }
           // Composite pixel for pixel (no resampling)
           const blit = (layer: HTMLCanvasElement, upTo?: number) => {
@@ -640,6 +653,13 @@ export function Waveform({ master, fold }: { master: Master; fold?: Fold }) {
           let free0 = -Infinity;
           for (let i = 0; i < cl.length; i++) if (i !== cur) free0 = label(i, false, free0);
           g.fillStyle = C.edge; g.fillRect(0, top - 1, W, 1);
+
+          if (loading) {
+            g.font = `600 11.5px ${SANS}`;
+            const txt = 'Loading detail…', bw = g.measureText(txt).width + 16;
+            g.fillStyle = C.flag; g.beginPath(); g.roundRect(W - bw - 8, top + 8, bw, 22, 3); g.fill();
+            g.fillStyle = C.flagInk; g.fillText(txt, W - bw, top + 19.5);
+          }
 
           // Pointer: a hairline with the time and the peak level under it
           if (hv && hv.x >= 0 && hv.x <= W) {
