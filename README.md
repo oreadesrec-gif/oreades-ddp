@@ -44,6 +44,9 @@ Upload the content of `dist/` to an HTTPS site with PHP 8 (the `Deploy` workflow
 - **Offline for artists** — *Save offline* keeps the master on the artist's device; the link, or the installed app's
   "Saved on this device" list, then works without a connection. If the producer deletes the album, the saved copy is
   removed the next time the device is online.
+- **Instant opening** — a share is uploaded with a manifest of everything already computed on the producer's device
+  (tracks, metadata, checksums, waveform, loudness). The artist's player opens at once and streams the audio by byte
+  range; nothing is re-analysed. Shares made before this feature still open, by full download.
 - Server side is one file, `public/api.php`. Masters and the password hash are stored in `data/`, which the web server
   never serves directly (files are only streamed by `api.php` to holders of the unguessable link id).
 

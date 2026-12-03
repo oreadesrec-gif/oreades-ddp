@@ -8,7 +8,8 @@ import type { NamedBlob } from '../core/ddp';
 import { BUILTIN_PROFILES, type Profile } from '../core/qc';
 import AnalysisWorker from '../core/analysis.worker?worker';
 import { offline } from '../core/offline';
-import { getToken, packFiles, server, ServerError, type SharedMaster } from '../core/server';
+import { buildBundle, openBundle, RemoteBlob } from '../core/bundle';
+import { getToken, server, ServerError, type SharedMaster } from '../core/server';
 
 export type Panel = 'tracks' | 'review' | 'scope' | 'meters' | 'qc' | 'ab' | 'info';
 export type Look = 'studio' | 'phosphor' | 'signal';
@@ -78,6 +79,9 @@ const ddpFiles = new Map<string, Map<string, Blob>>();
 const workers = new Map<string, Worker>();
 const origins = new Map<string, NamedBlob[]>();
 const sharedInfo = new Map<string, SharedMaster>();
+/** Manifests of streamed shares, and masters whose audio is not (fully) on this device. */
+const manifests = new Map<string, Blob>();
+const streamed = new Set<string>();
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Non-reactive transport position (frames of master A), for 60 fps drawing. */
@@ -135,6 +139,7 @@ function applyGain() {
   engine.setGain(s.volume * Math.pow(10, db / 20));
 }
 
+engine.onError = (e) => set({ errors: ['Playback stopped: the audio could not be loaded (' + message(e) + '). Check your connection and press play again.'] });
 engine.onUpdate = () => {
   const s = get(), a = activeMaster(s);
   transport.pos = a ? Math.max(0, Math.min(a.source.frames, toA(engine.position))) : 0;
@@ -157,7 +162,7 @@ function patchMaster(id: string, patch: Partial<Master>) {
 
 export function runAnalysis(id: string) {
   const m = get().masters.find((x) => x.id === id);
-  if (!m) return;
+  if (!m || streamed.has(id)) return; // streamed masters arrive already analysed
   workers.get(id)?.terminate();
   const w = new AnalysisWorker();
   workers.set(id, w);
@@ -362,24 +367,42 @@ export const actions = {
           if (!blob || !info) throw new Error(e instanceof ServerError && e.status === 0
             ? 'You are offline and this master is not saved on this device.' : message(e));
         }
-        if (!blob) {
-          const res = await fetch(server.fileUrl(id));
-          if (!res.ok || !res.body) throw new Error('This link is no longer available.');
-          const reader = res.body.getReader();
-          const blobs: Blob[] = [];
-          let pending: BlobPart[] = [], bytes = 0, got = 0;
-          for (;;) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            pending.push(value); bytes += value.length; got += value.length;
-            if (bytes > 16 << 20) { blobs.push(new Blob(pending)); pending = []; bytes = 0; }
-            set({ busy: { label: `Downloading ${info!.title}`, fraction: got / info!.size } });
-          }
-          blobs.push(new Blob(pending));
-          blob = new Blob(blobs);
+        // Fast path: the share carries a manifest, so it opens at once and streams.
+        let manifest = blob ? await offline.manifest(id) : null;
+        if (!manifest && !blob && info!.streamable) {
+          const res = await fetch(server.manifestUrl(id));
+          if (res.ok) manifest = await res.blob();
         }
-        const masters = await actions.importFiles([{ name: info!.name, blob }]);
-        if (!masters.length) throw new Error(get().errors[0] ?? 'This master could not be opened.');
+        let masters: Master[];
+        if (manifest) {
+          const url = server.fileUrl(id);
+          const m = await openBundle(manifest, blob ?? new RemoteBlob(url, 0, info!.size, info!.size));
+          manifests.set(id, manifest);
+          if (!blob) streamed.add(m.id);
+          const hadActive = !!get().activeId;
+          set((s) => ({ masters: [...s.masters, m] }));
+          if (!hadActive) await actions.activate(m.id);
+          masters = [m];
+        } else {
+          if (!blob) {
+            const res = await fetch(server.fileUrl(id));
+            if (!res.ok || !res.body) throw new Error('This link is no longer available.');
+            const reader = res.body.getReader();
+            const blobs: Blob[] = [];
+            let pending: BlobPart[] = [], bytes = 0, got = 0;
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              pending.push(value); bytes += value.length; got += value.length;
+              if (bytes > 16 << 20) { blobs.push(new Blob(pending)); pending = []; bytes = 0; }
+              set({ busy: { label: `Downloading ${info!.title}`, fraction: got / info!.size } });
+            }
+            blobs.push(new Blob(pending));
+            blob = new Blob(blobs);
+          }
+          masters = await actions.importFiles([{ name: info!.name, blob }]);
+          if (!masters.length) throw new Error(get().errors[0] ?? 'This master could not be opened.');
+        }
         const title = info!.title;
         set((s) => ({
           masters: s.masters.map((m) => (masters.some((x) => x.id === m.id) && masters.length === 1 ? { ...m, name: title } : m)),
@@ -399,9 +422,29 @@ export const actions = {
     const shareId = get().shared[masterId], info = shareId ? sharedInfo.get(shareId) : undefined;
     if (!shareId || !info) return;
     if (keep) {
-      const file = origins.get(masterId)?.[0];
-      if (!file) throw new Error('Reload the page, then try again.');
-      await offline.save(info, file.blob);
+      const manifest = manifests.get(shareId);
+      let blob = origins.get(masterId)?.[0]?.blob;
+      if (!blob) {
+        // Streamed so far: fetch the whole master once to keep it on the device.
+        const res = await fetch(server.fileUrl(shareId));
+        if (!res.ok || !res.body) throw new Error('The master could not be downloaded. Check your connection.');
+        const reader = res.body.getReader();
+        const blobs: Blob[] = [];
+        let pending: BlobPart[] = [], bytes = 0, got = 0;
+        try {
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            pending.push(value); bytes += value.length; got += value.length;
+            if (bytes > 16 << 20) { blobs.push(new Blob(pending)); pending = []; bytes = 0; }
+            set({ busy: { label: 'Saving for offline listening', fraction: got / info.size } });
+          }
+        } finally { set({ busy: null }); }
+        blobs.push(new Blob(pending));
+        blob = new Blob(blobs);
+        if (blob.size !== info.size) throw new Error('The download was interrupted. Try again.');
+      }
+      await offline.save(info, blob, manifest);
     } else await offline.remove(shareId);
     set({ offline: offline.list() });
   },
@@ -436,11 +479,22 @@ export const actions = {
   async shareMaster(id: string, onProgress: (label: string, f: number) => void, title?: string, artist?: string): Promise<string> {
     const m = get().masters.find((x) => x.id === id), files = origins.get(id);
     if (!m || !files?.length) throw new Error('The original files of this master are no longer available. Open it again.');
-    const packed = await packFiles(files, (f) => onProgress('Preparing', f));
-    const sm = await server.upload(packed.blob, {
-      title: title?.trim() || m.album.title || m.name, artist: artist?.trim() ?? m.album.performer ?? '', name: packed.name, kind: m.kind,
+    // Wait for the analysis: it travels with the upload so the artist does not have to redo it.
+    for (let i = 0; i < 1800; i++) {
+      const cur = get().masters.find((x) => x.id === id);
+      if (!cur) throw new Error('This master was closed.');
+      if (cur.analysisError) throw new Error('The analysis failed: ' + cur.analysisError);
+      if (cur.analysis && cur.analysisProgress === undefined) break;
+      onProgress('Analysing', cur.analysisProgress ?? 0);
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    const ready = get().masters.find((x) => x.id === id)!;
+    const ddp = ddpFiles.get(id);
+    const { bundle, manifest } = buildBundle(ready, ddp ? [...ddp].map(([name, blob]) => ({ name, blob })) : files.length === 1 && ready.source.segments.every((s) => s.blob === files[0].blob) ? files.map((f) => ({ name: f.name, blob: f.blob })) : []);
+    const sm = await server.upload(bundle, {
+      title: title?.trim() || m.album.title || m.name, artist: artist?.trim() ?? m.album.performer ?? '', name: 'bundle.bin', kind: m.kind,
       tracks: m.tracks.length, duration: m.source.frames / m.source.sampleRate,
-    }, (f) => onProgress('Uploading', f));
+    }, (f) => onProgress('Uploading', f), manifest);
     set((s) => ({ shared: { ...s.shared, [id]: sm.id } }));
     await actions.producerRefresh();
     return server.linkFor(sm.id);

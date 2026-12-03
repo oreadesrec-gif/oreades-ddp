@@ -31,6 +31,8 @@ export class Engine {
   playing = false;
   onUpdate: (() => void) | null = null;
   onEnded: (() => void) | null = null;
+  /** Audio could not be read (e.g. the connection dropped while streaming). */
+  onError: ((e: unknown) => void) | null = null;
 
   /** Sample rate of the audio device context (null before first playback). */
   get outputRate(): number | null { return this.ctx?.sampleRate ?? null; }
@@ -119,6 +121,9 @@ export class Engine {
           this.buffered += payload.length >> 1;
         }
       }
+    } catch (e) {
+      this.pause();
+      this.onError?.(e);
     } finally { this.feeding = false; }
   }
 

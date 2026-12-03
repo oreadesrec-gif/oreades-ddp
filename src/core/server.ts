@@ -9,6 +9,8 @@ export interface SharedMaster {
   feedback?: Feedback[];
   id: string; title: string; artist: string; name: string; size: number;
   kind: 'ddp' | 'file'; tracks: number; duration: number; created: number;
+  /** Uploaded with a manifest: opens instantly and streams. */
+  streamable?: boolean;
 }
 
 const API = new URL('api.php', document.baseURI).href;
@@ -45,12 +47,18 @@ export const server = {
   remove: (id: string) => call('delete', { body: { id } }),
   feedback: (id: string, status: 'approved' | 'changes', name: string, message: string) => call('feedback', { body: { m: id, status, name, message } }),
   info: async (id: string) => (await call<{ master: SharedMaster }>('info', { query: { m: id } })).master,
+  manifestUrl: (id: string) => `${API}?${new URLSearchParams({ a: 'file', m: id, part: 'manifest' })}`,
   fileUrl: (id: string) => `${API}?${new URLSearchParams({ a: 'file', m: id })}`,
   linkFor: (id: string) => `${location.origin}${location.pathname}?m=${id}`,
 
-  async upload(file: Blob, meta: Omit<SharedMaster, 'id' | 'size' | 'created' | 'feedback'>, onProgress: (f: number) => void): Promise<SharedMaster> {
+  async upload(file: Blob, meta: Omit<SharedMaster, 'id' | 'size' | 'created' | 'feedback' | 'streamable'>, onProgress: (f: number) => void, manifest?: Blob): Promise<SharedMaster> {
     const { id } = await call<{ id: string }>('upload-start', { body: { ...meta, size: file.size } });
     const CHUNK = 4 << 20;
+    if (manifest) {
+      for (let offset = 0; offset < manifest.size;) {
+        offset = (await call<{ received: number }>('upload-chunk', { raw: manifest.slice(offset, offset + CHUNK), query: { id, offset, part: 'manifest' } })).received;
+      }
+    }
     for (let offset = 0; offset < file.size;) {
       const part = file.slice(offset, offset + CHUNK);
       let attempt = 0;

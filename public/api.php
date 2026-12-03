@@ -52,7 +52,8 @@ function master_dir(string $masters, string $id): string {
 }
 function public_meta(array $m): array {
     return ['id' => $m['id'], 'title' => $m['title'], 'artist' => $m['artist'], 'name' => $m['name'], 'size' => $m['size'],
-            'kind' => $m['kind'], 'tracks' => $m['tracks'], 'duration' => $m['duration'], 'created' => $m['created']];
+            'kind' => $m['kind'], 'tracks' => $m['tracks'], 'duration' => $m['duration'], 'created' => $m['created'],
+            'streamable' => !empty($m['streamable'])];
 }
 function clean(mixed $s, int $max = 200): string { return mb_substr(trim(preg_replace('/[\x00-\x1f\x7f]/u', '', (string)$s) ?? ''), 0, $max); }
 function remove_master(string $dir): void { foreach (glob($dir . '/*') ?: [] as $f) @unlink($f); @rmdir($dir); }
@@ -123,14 +124,16 @@ switch ($a) {
         $dir = master_dir($MASTERS, (string)($_GET['id'] ?? ''));
         $m = get_json($dir . '/meta.json');
         if (!$m || !empty($m['complete'])) fail(404, 'Unknown upload.');
+        $part = ($_GET['part'] ?? '') === 'manifest' ? 'manifest' : 'blob';
+        if (!is_file($dir . '/' . $part)) touch($dir . '/' . $part);
         clearstatcache();
-        $have = (int)filesize($dir . '/blob');
+        $have = (int)filesize($dir . '/' . $part);
         if ((int)($_GET['offset'] ?? -1) !== $have) fail(409, 'Upload out of sequence.');
-        $in = fopen('php://input', 'rb'); $out = fopen($dir . '/blob', 'ab');
+        $in = fopen('php://input', 'rb'); $out = fopen($dir . '/' . $part, 'ab');
         $n = $in && $out ? stream_copy_to_stream($in, $out) : false;
         if ($out) fclose($out);
         if ($n === false || $n === 0) fail(400, 'Empty chunk: the server may be limiting upload size.');
-        if ($have + $n > $m['size']) { remove_master($dir); fail(400, 'The upload is larger than announced.'); }
+        if ($have + $n > ($part === 'blob' ? $m['size'] : 64 * 1024 * 1024)) { remove_master($dir); fail(400, 'The upload is larger than announced.'); }
         ok(['received' => $have + $n]);
 
     case 'upload-finish':
@@ -141,6 +144,7 @@ switch ($a) {
         clearstatcache();
         if ((int)filesize($dir . '/blob') !== (int)$m['size']) fail(400, 'The upload is incomplete.');
         $m['complete'] = true;
+        $m['streamable'] = is_file($dir . '/manifest') && filesize($dir . '/manifest') > 0;
         put_json($dir . '/meta.json', $m);
         ok(['master' => public_meta($m)]);
 
@@ -177,14 +181,35 @@ switch ($a) {
         $m = get_json($dir . '/meta.json');
         if (!$m || empty($m['complete'])) fail(404, 'This link is no longer available.');
         if ($a === 'info') ok(['master' => public_meta($m)]);
+        $path = $dir . '/' . (($_GET['part'] ?? '') === 'manifest' ? 'manifest' : 'blob');
+        if (!is_file($path)) fail(404, 'Not available.');
         @set_time_limit(0);
         @ini_set('zlib.output_compression', '0');
         if (function_exists('apache_setenv')) @apache_setenv('no-gzip', '1');
         while (ob_get_level() > 0) ob_end_clean();
+        $size = filesize($path);
+        $start = 0; $end = $size - 1;
         header('Content-Type: application/octet-stream');
-        header('Content-Length: ' . filesize($dir . '/blob'));
-        header('Content-Disposition: attachment; filename="master.bin"');
-        readfile($dir . '/blob');
+        header('Accept-Ranges: bytes');
+        // Byte ranges let the player stream the audio instead of downloading the whole master.
+        if (preg_match('/^bytes=(\d+)-(\d*)$/', (string)($_SERVER['HTTP_RANGE'] ?? ''), $r)) {
+            $start = (int)$r[1];
+            if ($r[2] !== '') $end = min($end, (int)$r[2]);
+            if ($start > $end || $start >= $size) { http_response_code(416); header("Content-Range: bytes */$size"); exit; }
+            http_response_code(206);
+            header("Content-Range: bytes $start-$end/$size");
+        }
+        $length = $end - $start + 1;
+        header('Content-Length: ' . $length);
+        $f = fopen($path, 'rb');
+        fseek($f, $start);
+        while ($length > 0 && !feof($f) && !connection_aborted()) {
+            $chunk = fread($f, (int)min(1 << 20, $length));
+            if ($chunk === false || $chunk === '') break;
+            echo $chunk; flush();
+            $length -= strlen($chunk);
+        }
+        fclose($f);
         exit;
 
     default:

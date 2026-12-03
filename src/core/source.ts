@@ -8,8 +8,11 @@ export type SampleFormat =
   | 's16le' | 's24le' | 's32le' | 'f32le' | 'f64le'
   | 's16be' | 's24be' | 's32be' | 'f32be' | 'f64be';
 
+/** A Blob, or anything that can hand out byte ranges like one (e.g. a file streamed from the server). */
+export interface BlobLike { readonly size: number; slice(start: number, end: number): BlobLike; arrayBuffer(): Promise<ArrayBuffer> }
+
 export interface Segment {
-  blob: Blob;
+  blob: BlobLike;
   /** Byte offset of the first sample inside the blob. */
   offset: number;
   /** Number of sample bytes. */
@@ -103,7 +106,7 @@ export class PcmReader {
   /** Read raw bytes of the logical (concatenated) sample stream. */
   async readBytes(start: number, length: number): Promise<ArrayBuffer> {
     const segs = this.desc.segments;
-    const parts: Blob[] = [];
+    const parts: BlobLike[] = [];
     let remaining = length;
     let pos = start;
     for (let i = 0; i < segs.length && remaining > 0; i++) {
@@ -117,7 +120,11 @@ export class PcmReader {
       remaining -= take;
     }
     if (parts.length === 1) return parts[0].arrayBuffer();
-    return new Blob(parts).arrayBuffer();
+    const bufs = await Promise.all(parts.map((x) => x.arrayBuffer()));
+    const out = new Uint8Array(bufs.reduce((n, b) => n + b.byteLength, 0));
+    let o = 0;
+    for (const b of bufs) { out.set(new Uint8Array(b), o); o += b.byteLength; }
+    return out.buffer;
   }
 
   /** Read frames as interleaved stereo Float32. Clamped to the source length. */
