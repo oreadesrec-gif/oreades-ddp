@@ -1,31 +1,32 @@
 /* DDP Pocket — every colour comes from the theme tokens below. */
 :root, [data-theme='ink'] {
-  /* Noir: black glass, white type, one signal colour (vermilion) for what has been played */
-  --bg: #060607; --surface: #151517; --text: #f8f7f3; --muted: #bfbeb9; --faint: #98978f;
-  --accent: #ff5b37; --accent-ink: #130804; --sel: #f8f7f3; --sel-ink: #0a0a0b;
-  --btn: #f8f7f3; --btn-ink: #0a0a0b;
-  --trace: #f8f7f3; --wave: #5d5d63; --wave-body: #a9a9b0; --played: #efede7; --played-body: #ff5b37; --ring: #85858c;
-  --glow: rgba(255,255,255,.07); --disc: #0f0f11; --edge: #34343a; --shadow: rgba(0,0,0,.45);
-  --dial-face: #f6efdc; --dial-face2: #e1d5b5; --dial-ink: #17140f; --dial-red: #cf3317; --dial-needle: #cf3317;
-  --scope-bg: #000000; --scope-grid: rgba(255,255,255,.12); --scope-text: #b6b5af;
-  --rack: #1b1b1e; --rack2: #131315;
-  --paper: #f4efe2; --paper-ink: #15130f;
-  --good: #79dba0; --warn: #ffc857; --bad: #ff4f6d; --info: #8ab4f8;
-  --display: 'Bodoni Moda Variable', 'Didot', 'Bodoni MT', Georgia, serif; --display-weight: 500; --legend: .14em; --grain: .05; --logo: none; --scheme: dark;
+  /* Graphite: anthracite, not black; soft whites, not white. Comfortable for long sessions.
+     Text is 10–13:1 on every surface, secondary text 6.5:1 or more, notes 4.8:1 or more. */
+  --bg: #1b1c1f; --surface: #232428; --text: #dcdad4; --muted: #adaca6; --faint: #94938e;
+  --accent: #dd6a4d; --accent-ink: #16110f; --sel: #4b4c54; --sel-ink: #f0eee8;
+  --btn: #dd6a4d; --btn-ink: #16110f;
+  --trace: #cfcdc6; --wave: #4d4e55; --wave-body: #80818a; --played: #b9b7b0; --played-body: #dd6a4d; --ring: #6c6d75;
+  --glow: rgba(255,255,255,.035); --disc: #202125; --edge: #3b3c43; --shadow: rgba(0,0,0,.28);
+  --dial-face: #cdc4ab; --dial-face2: #b3a98c; --dial-ink: #1a1814; --dial-red: #a3331d; --dial-needle: #a3331d;
+  --scope-bg: #131416; --scope-grid: rgba(255,255,255,.09); --scope-text: #a9a8a2;
+  --rack: #27282d; --rack2: #232429;
+  --paper: #ddd6c4; --paper-ink: #1d1b17;
+  --good: #7fcf9f; --warn: #e0b45a; --bad: #e8677a; --info: #8fb0e8;
+  --display: 'Bodoni Moda Variable', 'Didot', 'Bodoni MT', Georgia, serif; --display-weight: 500; --legend: .13em; --grain: .035; --logo: none; --scheme: dark;
 }
 [data-theme='paper'] {
-  /* Blanc: white stock and black ink, the same vermilion */
-  --bg: #f1efe9; --surface: #ffffff; --text: #0c0c0c; --muted: #46453f; --faint: #68665f;
-  --accent: #d8350f; --accent-ink: #ffffff; --sel: #0c0c0c; --sel-ink: #ffffff;
-  --btn: #0c0c0c; --btn-ink: #ffffff;
-  --trace: #0c0c0c; --wave: #cbc9c2; --wave-body: #8b8982; --played: #1c1b19; --played-body: #d8350f; --ring: #a5a39c;
-  --glow: rgba(0,0,0,.03); --disc: #fbfaf6; --edge: #c9c7c0; --shadow: rgba(60,50,30,.14);
-  --dial-face: #fffdf6; --dial-face2: #efe8d3; --dial-ink: #14120e; --dial-red: #c62f10; --dial-needle: #c62f10;
-  --scope-bg: #ffffff; --scope-grid: rgba(0,0,0,.11); --scope-text: #55534c;
-  --rack: #fbfaf7; --rack2: #f4f2ec;
-  --paper: #fffef9; --paper-ink: #14120e;
-  --good: #1f7a45; --warn: #8a5a00; --bad: #c21f3a; --info: #2c5c93;
-  --display: 'Bodoni Moda Variable', 'Didot', 'Bodoni MT', Georgia, serif; --display-weight: 500; --legend: .14em; --grain: .04; --logo: invert(1); --scheme: light;
+  /* Soft paper: warm grey stock and dark ink, never pure white or pure black */
+  --bg: #e7e4dc; --surface: #f1efe8; --text: #2a2823; --muted: #55534c; --faint: #66635b;
+  --accent: #b84327; --accent-ink: #ffffff; --sel: #d3cfc5; --sel-ink: #2a2823;
+  --btn: #b84327; --btn-ink: #ffffff;
+  --trace: #2a2823; --wave: #cfcbc1; --wave-body: #9a968c; --played: #4a4740; --played-body: #b84327; --ring: #aeaaa0;
+  --glow: rgba(0,0,0,.02); --disc: #f1efe8; --edge: #c8c4ba; --shadow: rgba(60,50,30,.10);
+  --dial-face: #f4f0e3; --dial-face2: #e4dcc6; --dial-ink: #23211c; --dial-red: #a8391f; --dial-needle: #a8391f;
+  --scope-bg: #f6f4ee; --scope-grid: rgba(0,0,0,.09); --scope-text: #5a5850;
+  --rack: #f3f1ea; --rack2: #ece9e1;
+  --paper: #fbf9f2; --paper-ink: #23211c;
+  --good: #256a40; --warn: #7d5510; --bad: #b3243d; --info: #2f5a8f;
+  --display: 'Bodoni Moda Variable', 'Didot', 'Bodoni MT', Georgia, serif; --display-weight: 500; --legend: .13em; --grain: .03; --logo: invert(1); --scheme: light;
 }
 :root {
   --t4: color-mix(in srgb, var(--text) 4%, transparent); --t7: color-mix(in srgb, var(--text) 7%, transparent);
@@ -1191,3 +1192,78 @@ body { font-size: 15px; }
 .liner.is-ddp { --cols: 28px minmax(0, 1fr) 70px 52px; }
 .liner.is-ddp.has-isrc { --cols: 28px minmax(0, 1fr) 126px 70px 52px; }
 .ln-note { display: block; font-size: 12.5px; font-weight: 400; color: var(--faint); margin-top: 2px; }
+
+/* ===================================================================== */
+/* Graphite: soft contrast, no large bright surfaces                      */
+/* ===================================================================== */
+.app { background: radial-gradient(1000px 520px at 14% -6%, var(--glow), transparent 72%), var(--bg); }
+.tool { box-shadow: inset 0 1px 0 var(--t7), 0 10px 26px var(--shadow); }
+.strip .wave { box-shadow: 0 10px 26px var(--shadow); }
+.vu-faces canvas { box-shadow: 0 0 0 1px var(--edge), 0 4px 12px var(--shadow); }
+.transport { box-shadow: 0 -12px 30px var(--shadow); }
+.disc { filter: drop-shadow(0 18px 26px var(--shadow)); }
+.sec { border-bottom: 1px solid var(--muted); }
+.h-text h1, .disc-center strong, .tp-clock, .n-value, .ln-title, .ln-f, .ln-dur { color: var(--text); }
+/* Buttons: one warm primary, everything else tonal */
+.btn.solid, .tp-review { background: var(--btn); color: var(--btn-ink); }
+.btn.solid:hover, .tp-review:hover { filter: brightness(1.07); }
+.btn.ghost { background: var(--t4); border-color: var(--edge); color: var(--text); }
+.tp-play, .tp-play:hover { background: var(--btn); color: var(--btn-ink); box-shadow: 0 0 0 1px var(--edge), 0 6px 16px var(--shadow); }
+/* Selected states are a mid tone, not a white block */
+.wave-bar .wave-tools button.on, .meter-switch button.on, .seg button.on, .tabs button.on, .chip.on { background: var(--sel); color: var(--sel-ink); }
+.wave-bar .wave-tools, .meter-switch, .seg { background: var(--scope-bg); }
+.ln.active { background: var(--surface); }
+.slip .btn.solid { background: var(--paper-ink); color: var(--paper); }
+.slip .btn.ghost { background: transparent; }
+.stamp.s-approved { --c: #2f6a47; }
+
+/* ===================================================================== */
+/* Layout: timeline across the full width (pinned); below it the tools on */
+/* either side and the track list in the middle                           */
+/* ===================================================================== */
+.work { display: block; }
+.work > .w-timeline { position: sticky; top: 0; z-index: 6; padding-top: 10px; margin-top: -10px; background: var(--bg); box-shadow: 0 14px 18px -10px var(--bg); }
+.cols { display: grid; gap: 20px; align-items: start; margin-top: 20px; grid-template-columns: 300px minmax(0, 1fr) 320px; grid-template-areas: 'left main right'; }
+.cols > * { min-width: 0; }
+.cols > .tool-left { grid-area: left; } .cols > .tool-right { grid-area: right; } .cols > .w-main { grid-area: main; }
+.w-main.notes { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+.w-main .side { max-width: none; }
+/* The timeline takes about a quarter of the screen height, so the tools below keep enough room */
+.strip .wave-main { height: clamp(170px, 26dvh, 250px); }
+@media (min-width: 1241px) {
+  /* Compact tool panels */
+  .tool .rk-mod { padding: 10px 14px 10px; gap: 8px; }
+  .tool .rk-mod > header { min-height: 26px; }
+  .tool-left .vu-faces { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); gap: 8px; height: 132px; }
+  .tool-left .vu-faces.single { grid-template-columns: 1fr; }
+  .tool-left .rk-strip { padding: 10px 14px 12px; gap: 6px; }
+  .tool-left .num-ctl { min-height: 32px; }
+  .tool-left .nums { row-gap: 6px; }
+  .tool-left .num { gap: 1px; } .tool-left .n-label { font-size: 11px; line-height: 1.25; } .tool-left .n-value { font-size: 17px; line-height: 1.2; }
+  .tool-left .num.lead { padding-bottom: 6px; } .tool-left .num.lead .n-value { font-size: 30px; line-height: 1.05; }
+  .tool-right .rk-phase .rk-screen { height: 220px; } .tool-right .rk-spectrum .rk-screen { height: 150px; }
+  .corr2 { gap: 2px; }
+}
+@media (min-width: 1241px) and (min-height: 820px) {
+  /* Tall enough: the tools stay in view under the pinned timeline, their screens taking the height that is left */
+  .cols { --avail: calc(100dvh - var(--tl-h, 329px) - 104px); }
+  .cols > .tool { position: sticky; top: calc(var(--tl-h, 329px) + 6px); max-height: var(--avail); overflow-y: auto; scrollbar-width: none; display: block; }
+  .cols > .tool::-webkit-scrollbar { display: none; }
+  .tool-left .vu-faces { height: clamp(96px, calc(var(--avail) - 306px), 170px); }
+  .tool-right .rk-phase .rk-screen { height: clamp(130px, calc((var(--avail) - 160px) * .6), 300px); }
+  .tool-right .rk-spectrum .rk-screen { height: clamp(90px, calc((var(--avail) - 160px) * .4), 210px); }
+}
+@media (max-width: 1240px) {
+  .cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: 'left right' 'main main'; }
+  .cols > .tool { position: static; max-height: none; }
+  .tool-left .vu-faces { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr); height: 170px; }
+}
+@media (max-width: 860px) {
+  .cols { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'main' 'left' 'right'; gap: 16px; margin-top: 16px; }
+  .work > .w-timeline { padding-top: 6px; margin-top: -6px; }
+  .strip .wave-main { height: 150px; }
+  .tool-left .vu-faces { height: 124px; gap: 8px; }
+}
+.tools > .tool { grid-area: auto; }
+
+.side:empty { display: none; }

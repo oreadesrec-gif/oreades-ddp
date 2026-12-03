@@ -441,11 +441,21 @@ export function Waveform({ master }: { master: Master }) {
   const trackIndex = useStore((s) => s.trackIndex);
   useEffect(() => { if (mode === 'track') frameTrack(trackIndex); /* eslint-disable-next-line */ }, [trackIndex, mode, master.id]);
 
+  // Publish the height of the pinned timeline, so the side tools can stick right below it.
+  const rootRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = rootRef.current?.parentElement ?? rootRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--tl-h', Math.round(el.getBoundingClientRect().height) + 'px'));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   // Re-enable follow when playback starts.
   useEffect(() => { if (playing) view.current.follow = true; }, [playing]);
 
   return (
-    <section className={'wave size-' + size}>
+    <section ref={rootRef} className={'wave size-' + size}>
       <header className="wave-bar">
         <span className="eyebrow">Timeline</span>
         <span className="fine hide-s wave-hint">Click to move · drag to scroll · Ctrl + wheel to zoom</span>

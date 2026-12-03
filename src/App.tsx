@@ -250,9 +250,9 @@ export function App() {
             </section>
 
             <div className="work">
-              <Scopes levels={<RackNumbers master={master} />} />
-              <div className="w-centre">
-                <section className="strip w-timeline"><Waveform master={master} /></section>
+              <section className="strip w-timeline"><Waveform master={master} /></section>
+              <div className="cols">
+                <Scopes levels={<RackNumbers master={master} />} />
                 <div className="notes w-main">
                   <section className="tracklist">
                     <header className="sec"><h2>Tracks</h2><span className="fine">Tap a title to play it</span></header>
@@ -266,7 +266,7 @@ export function App() {
                         <ReviewPanel master={master} />
                       </section>
                     )}
-                    {master.tracks.length > 1 && (
+                    {!artist && master.tracks.length > 1 && (
                       <details className="fold">
                         <summary><h2>Levels, track by track</h2><Icon name="chevron" size={16} /></summary>
                         <TrackMeasures master={master} />
@@ -278,16 +278,18 @@ export function App() {
                         <QcPanel master={master} />
                       </details>
                     )}
-                    {(!artist || masters.length > 1) && (
+                    {!artist && (
                       <details className="fold">
                         <summary><h2>A/B compare</h2><Icon name="chevron" size={16} /></summary>
                         <AbPanel master={master} onOpen={artist ? undefined : open} />
                       </details>
                     )}
-                    <details className="fold">
-                      <summary><h2>Technical details</h2><Icon name="chevron" size={16} /></summary>
-                      <InfoPanel master={master} />
-                    </details>
+                    {!artist && (
+                      <details className="fold">
+                        <summary><h2>Technical details</h2><Icon name="chevron" size={16} /></summary>
+                        <InfoPanel master={master} />
+                      </details>
+                    )}
                   </div>
                 </div>
               </div>
