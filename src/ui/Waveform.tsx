@@ -67,16 +67,19 @@ export function placeLabel(master: Master, t: number): string {
   return master.tracks.length > 1 ? `Track ${String(tr.number).padStart(2, '0')} · ${tm}` : tm;
 }
 
-/** Vertical scale of the waveform: linear with a magnification, or decibels. */
-type Scale = 1 | 2 | 4 | 8 | 'db';
+/** Vertical scale of the waveform: fitted to what is in view, linear with a fixed magnification, or decibels. */
+type Scale = 'auto' | 1 | 2 | 4 | 8 | 'db';
+/** The scale actually drawn: a linear magnification, or decibels. */
+type Drawn = number | 'db';
 const SCALES: { id: Scale; label: string; short: string }[] = [
-  { id: 1, label: 'Linear', short: 'Lin' }, { id: 2, label: 'Linear ×2', short: '×2' }, { id: 4, label: 'Linear ×4', short: '×4' },
-  { id: 8, label: 'Linear ×8', short: '×8' }, { id: 'db', label: 'Decibels', short: 'dB' },
+  { id: 'auto', label: 'Auto', short: 'Auto' }, { id: 1, label: 'Linear', short: 'Lin' }, { id: 2, label: 'Linear ×2', short: '×2' },
+  { id: 4, label: 'Linear ×4', short: '×4' }, { id: 8, label: 'Linear ×8', short: '×8' }, { id: 'db', label: 'Decibels', short: 'dB' },
 ];
+const toScale = (v: string | null): Scale => (v === 'db' ? 'db' : v === '1' ? 1 : v === '2' ? 2 : v === '4' ? 4 : v === '8' ? 8 : 'auto');
 const SCALE_KEY = 'ddp-pocket-scale';
 const DB_FLOOR = 60;
 /** Amplitude (−1…1) to height (−1…1) on the chosen scale. */
-function amap(a: number, sc: Scale): number {
+function amap(a: number, sc: Drawn): number {
   if (sc === 'db') {
     const m = a < 0 ? -a : a;
     if (m <= 0.001) return 0;
@@ -87,12 +90,12 @@ function amap(a: number, sc: Scale): number {
   return n > 1 ? 1 : n < -1 ? -1 : n;
 }
 /** The dB lines worth drawing on a lane of this half-height: far enough apart to be labelled. */
-function levelLines(sc: Scale, half: number): { db: number; n: number }[] {
+function levelLines(sc: Drawn, half: number): { db: number; n: number }[] {
   const out: { db: number; n: number }[] = [];
   let last = Infinity;
-  for (const db of sc === 'db' ? [0, -12, -24, -36, -48] : [0, -6, -12, -18, -24, -36]) {
+  for (const db of sc === 'db' ? [0, -12, -24, -36, -48] : [0, -6, -12, -18, -24, -30, -36, -42, -48, -54, -60, -66, -72]) {
     const a = Math.pow(10, db / 20);
-    if (sc !== 'db' && a * sc > 1.0001) continue; // above the top of the lane at this magnification
+    if (sc !== 'db' && a * sc > 1.02) continue; // above the top of the lane at this magnification
     const n = amap(a, sc), y = n * half;
     if (y < 10) break;
     if (last - y < 14) continue;
@@ -238,13 +241,11 @@ export function Waveform({ master, fold }: { master: Master; fold?: Fold }) {
   const reader = useMemo(() => new PcmReader(master.source), [master.source]);
   const frames = master.source.frames, sr = master.source.sampleRate;
 
-  const [scale, setScaleState] = useState<Scale>(() => {
-    try { const v = localStorage.getItem(SCALE_KEY); return v === 'db' ? 'db' : v === '2' ? 2 : v === '4' ? 4 : v === '8' ? 8 : 1; } catch { return 1; }
-  });
+  const [scale, setScaleState] = useState<Scale>(() => { try { return toScale(localStorage.getItem(SCALE_KEY)); } catch { return 'auto'; } });
   const scaleRef = useRef(scale);
   scaleRef.current = scale;
   const pickScale = (v: string) => {
-    const sc: Scale = v === 'db' ? 'db' : v === '2' ? 2 : v === '4' ? 4 : v === '8' ? 8 : 1;
+    const sc = toScale(v);
     setScaleState(sc);
     try { localStorage.setItem(SCALE_KEY, String(sc)); } catch { /* private mode */ }
   };
@@ -338,6 +339,29 @@ export function Waveform({ master, fold }: { master: Master; fold?: Fold }) {
       return pk / 32767;
     };
 
+    /** "Auto" scale: the largest magnification (in steps of two, up to ×64) that keeps the loudest peak in view inside the lane. */
+    let fitKey = '', fitGain = 1;
+    const fitted = () => {
+      const v = view.current, r = raw.current, mp = mipsRef.current;
+      const f0 = Math.max(0, v.left), f1 = Math.min(frames, v.left + v.w * v.fpp);
+      const key = `${f0}|${f1}|${r.version}|${mp ? 1 : 0}`;
+      if (key === fitKey) return fitGain;
+      fitKey = key;
+      let pk = 0;
+      if (r.data.length && f0 >= r.start && f1 <= r.end && f1 - f0 <= 131072) {
+        for (let f = Math.floor(f0); f < Math.ceil(f1) && f < r.end; f++) { const a = Math.abs(r.data[2 * (f - r.start)]), b = Math.abs(r.data[2 * (f - r.start) + 1]); if (a > pk) pk = a; if (b > pk) pk = b; }
+      } else if (mp) {
+        let lv = 0;
+        while (lv + 1 < mp.length && mp[lv + 1].bucket <= (f1 - f0) / 64) lv++;
+        const L = mp[lv], b0 = Math.floor(f0 / L.bucket), b1 = Math.min(L.minL.length, Math.max(b0 + 1, Math.ceil(f1 / L.bucket)));
+        let q = 0;
+        for (let k = b0; k < b1; k++) q = Math.max(q, -L.minL[k], L.maxL[k], -L.minR[k], L.maxR[k]);
+        pk = q / 32767;
+      } else return (fitGain = 1);
+      fitGain = pk > 0 ? Math.max(1, Math.min(64, Math.pow(2, Math.floor(Math.log2(0.98 / pk))))) : 1;
+      return fitGain;
+    };
+
     const draw = () => {
       const m = masterRef.current, v = view.current, mp = mipsRef.current, st = useStore.getState();
       const themeKey = document.documentElement.dataset.theme ?? '';
@@ -364,10 +388,10 @@ export function Waveform({ master, fold }: { master: Master; fold?: Fold }) {
           if (x > W * 0.9 || x < 0) { v.left = pos - W * 0.1 * v.fpp; clampView(); }
         }
         const useRaw = ensureRaw();
-        const sc = scaleRef.current, hv = hover.current;
+        const picked = scaleRef.current, sc: Drawn = picked === 'auto' ? fitted() : picked, hv = hover.current;
         const hvRow = !hv ? '' : hv.y < rulerH ? 'r' : hv.y < top ? 'h' : 'l';
         const hvTrack = hv && hvRow === 'h' ? trackAt(hv.x) : -1;
-        const sig = [themeKey, st.trackIndex, st.artist, m.analysis?.loudness ? 1 : 0, pos | 0, v.left, v.fpp, Wt, H, mp ? 1 : 0, m.analysisProgress ?? -1, raw.current.version, useRaw, m.id, m.analysis?.clipCount, sc, hv ? `${Math.round(hv.x)}${hvRow}${hvTrack}` : '', d].join('|');
+        const sig = [themeKey, st.trackIndex, st.artist, m.analysis?.loudness ? 1 : 0, pos | 0, v.left, v.fpp, Wt, H, mp ? 1 : 0, m.analysisProgress ?? -1, raw.current.version, useRaw, m.id, m.analysis?.clipCount, sc, picked, hv ? `${Math.round(hv.x)}${hvRow}${hvTrack}` : '', d].join('|');
         if (sig !== lastSig) {
           lastSig = sig;
           const g = main.getContext('2d')!;
@@ -644,8 +668,9 @@ export function Waveform({ master, fold }: { master: Master; fold?: Fold }) {
           if (gut) {
             g.fillStyle = C.gut; g.fillRect(0, 0, gut, H);
             g.fillStyle = C.edge; g.fillRect(gut - 1, 0, 1, H); g.fillRect(0, top - 1, gut, 1); g.fillRect(0, laneY[1] - 1, gut, 1);
-            g.font = `600 11px ${SANS}`; g.textAlign = 'center'; g.fillStyle = C.text;
-            g.fillText(sc === 'db' ? 'dB' : sc === 1 ? 'dB' : `×${sc}`, gut / 2, rulerH + headH / 2);
+            // What the ruler below is in: dB, and the magnification when there is one (in the accent colour when it was chosen automatically)
+            g.font = `600 11px ${SANS}`; g.textAlign = 'center'; g.fillStyle = picked === 'auto' && sc !== 1 ? C.accent : C.text;
+            g.fillText(sc === 'db' || sc === 1 ? 'dB' : `×${sc}`, gut / 2, rulerH + headH / 2);
             cys.forEach((cy, lane) => {
               g.font = `500 11px ${SANS}`; g.textAlign = 'right'; g.fillStyle = C.text;
               for (const l of lines) {
@@ -888,11 +913,11 @@ export function Waveform({ master, fold }: { master: Master; fold?: Fold }) {
         </div>
         {phone ? (
           <div className="wave-tools">
-            <button className={'txt' + (scale !== 1 ? ' on' : '')} onClick={() => pickScale(String(SCALES[(SCALES.findIndex((o) => o.id === scale) + 1) % SCALES.length].id))}
+            <button className={'txt' + (scale !== 'auto' && scale !== 1 ? ' on' : '')} onClick={() => pickScale(String(SCALES[(SCALES.findIndex((o) => o.id === scale) + 1) % SCALES.length].id))}
               title="Vertical scale of the waveform (display only)" aria-label={`Vertical scale: ${SCALES.find((o) => o.id === scale)!.label}. Tap to change.`}>{SCALES.find((o) => o.id === scale)!.short}</button>
           </div>
         ) : (
-          <label className={'wave-tools wave-scale' + (scale !== 1 ? ' on' : '')} title="Vertical scale of the waveform: magnify it to read quiet passages, or switch to decibels. Display only: the sound does not change.">
+          <label className={'wave-tools wave-scale' + (scale !== 'auto' && scale !== 1 ? ' on' : '')} title="Vertical scale of the waveform. Auto fits it to what is in view, so quiet passages stay readable (the ruler on the left shows the magnification). Linear keeps one fixed scale; Decibels compresses loud and quiet. Display only: the sound does not change.">
             <select value={String(scale)} onChange={(e) => pickScale(e.target.value)} aria-label="Vertical scale of the waveform">
               {SCALES.map((o) => <option key={String(o.id)} value={String(o.id)}>{o.label}</option>)}
             </select>

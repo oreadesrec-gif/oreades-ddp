@@ -9,7 +9,7 @@ One codebase, installable as an offline app (PWA) on iPhone, iPad, Android, Wind
   The image is played as one continuous PCM timeline, so playback is gapless and pauses (INDEX 00) are reproduced exactly;
   tracks are PQ markers on that timeline. ISRC, UPC/EAN, CD-Text and index points are shown.
 - **Timeline** — an editor-style stereo waveform: time ruler with minor ticks, one clip per track with a header that plays
-  the track when clicked, hatched pauses, a level ruler in dB with a choice of vertical scale (linear ×1 to ×8, or decibels),
+  the track when clicked, hatched pauses, a level ruler in dB with a choice of vertical scale (automatic fit to what is in view, linear ×1 to ×8, or decibels),
   the peak envelope with the loudness body inside it, and the reconstructed (band-limited) curve with the samples as dots
   when zoomed all the way in. Tap to seek, drag to scroll, pinch / Ctrl + wheel to zoom. The pointer shows time and peak level.
 - **Metering** — integrated, momentary and short-term loudness (ITU-R BS.1770-4 / EBU R128), loudness range (EBU Tech 3342),
