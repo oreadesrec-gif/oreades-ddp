@@ -269,7 +269,7 @@ export function Waveform({ master }: { master: Master }) {
         const x = X(t.index1);
         if (x < -60 || x > W) return;
         const current = ti === st.trackIndex;
-        g.fillStyle = C.edge; g.fillRect(x, fy, 1, H - fy);
+        g.fillStyle = C.edge; g.fillRect(x, rulerH - 2, 1, H - rulerH + 2);
         // When tracks are too close together, only every flag that fits is drawn (the current one always is, below).
         if (current || x < lastEnd + 3) return;
         const cx = X(m.tracks[st.trackIndex]?.index1 ?? -1e9);
