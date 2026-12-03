@@ -181,6 +181,38 @@ export const actions = {
       set({ errors: [e instanceof Error ? e.message : String(e)] });
     } finally { set({ busy: null }); }
   },
+  /** Open masters hosted next to the app (masters/ folder) or at a full HTTPS URL. */
+  async importUrls(refs: string[]) {
+    const files: NamedBlob[] = [], errors: string[] = [];
+    for (const ref of refs) {
+      const name = decodeURIComponent(ref.split(/[?#]/)[0].split('/').pop() || 'master');
+      try {
+        if (!/^https?:\/\//i.test(ref) && (ref.includes('..') || ref.startsWith('/'))) throw new Error('invalid master name');
+        const url = /^https?:\/\//i.test(ref) ? ref : new URL('masters/' + ref.split('/').map(encodeURIComponent).join('/'), document.baseURI).href;
+        set({ busy: { label: `Downloading ${name}`, fraction: 0 } });
+        const res = await fetch(url);
+        if (!res.ok || !res.body) throw new Error(res.status === 404 ? 'file not found on the server' : `server answered ${res.status}`);
+        if ((res.headers.get('content-type') ?? '').includes('text/html')) throw new Error('file not found on the server');
+        const total = +(res.headers.get('content-length') ?? 0);
+        const reader = res.body.getReader();
+        const blobs: Blob[] = [];
+        let pending: BlobPart[] = [], pendingBytes = 0, got = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          pending.push(value); pendingBytes += value.length; got += value.length;
+          if (pendingBytes > 16 << 20) { blobs.push(new Blob(pending)); pending = []; pendingBytes = 0; }
+          set({ busy: { label: `Downloading ${name}`, fraction: total ? got / total : undefined } });
+        }
+        blobs.push(new Blob(pending));
+        files.push({ name, blob: new Blob(blobs) });
+      } catch (e) {
+        errors.push(`${name}: could not be downloaded (${e instanceof TypeError ? 'network error or access not allowed by the server' : e instanceof Error ? e.message : String(e)}).`);
+      }
+    }
+    if (files.length) await actions.importFiles(files);
+    set((s) => ({ busy: null, errors: [...errors, ...s.errors] }));
+  },
   async loadDemo() {
     set({ busy: { label: 'Building demo master' } });
     await new Promise((r) => setTimeout(r, 30));

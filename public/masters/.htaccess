@@ -1,0 +1,5 @@
+# Masters are opened by exact file name only: no directory listing, no indexing.
+Options -Indexes
+<IfModule mod_headers.c>
+  Header set X-Robots-Tag "noindex, nofollow"
+</IfModule>

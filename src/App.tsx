@@ -51,9 +51,16 @@ export function App() {
   const playing = useStore((s) => s.playing);
   const wide = useMedia('(min-width: 900px)');
   const fileRef = useRef<HTMLInputElement>(null), dirRef = useRef<HTMLInputElement>(null);
+  const started = useRef(false);
   const [menu, setMenu] = useState(false);
   const [drag, setDrag] = useState(false);
   const open = () => fileRef.current?.click();
+
+  // Masters referenced in the link: ?master=album.zip (file in masters/) or a full URL.
+  useEffect(() => {
+    const refs = new URLSearchParams(location.search).getAll('master').filter(Boolean);
+    if (refs.length && !useStore.getState().masters.length && !started.current) { started.current = true; void actions.importUrls(refs); }
+  }, []);
 
   // Keyboard shortcuts
   useEffect(() => {

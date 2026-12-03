@@ -30,6 +30,14 @@ npx vite-node scripts/make-demo.ts out/   # write a synthetic test DDP (folder +
 
 `dist/` is a static site: host it on any HTTPS server and use "Add to Home Screen" / "Install app".
 
+## Hosting and shared masters
+
+Upload the content of `dist/` to an HTTPS site (for example a sub-domain). To share a master, upload a DDP ZIP or an
+audio file into the `masters/` folder of the site and send the link `https://<site>/?master=<file name>`.
+Several `master=` parameters open several masters (for A/B). A full `https://` URL also works if that server allows
+cross-origin requests. `masters/.htaccess` disables directory listing, but files are not password protected:
+use file names that cannot be guessed.
+
 ## Layout
 
 - `src/core` — DDP and CD-Text parsers, audio file readers, analysis (loudness, peaks, clipping), QC profiles, PDF report
