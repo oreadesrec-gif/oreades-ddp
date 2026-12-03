@@ -1,34 +1,34 @@
 /* DDP Pocket — every colour comes from the theme tokens below. */
 :root, [data-theme='ink'] {
   /* Dark: warm black, ivory type, one vermilion thread */
-  --bg: #090908; --surface: #121110; --text: #f3ede0; --muted: #a39c8d; --faint: #6e685d;
-  --accent: #e2553a; --accent-ink: #160a06; --sel: #efe8d8; --sel-ink: #14120e;
-  --btn: #efe8d8; --btn-ink: #14120e;
-  --trace: #efe8d8; --wave: rgba(222,212,190,.20); --glow: rgba(239,232,216,.05); --disc: #11100d;
-  --dial-face: #f3ebd7; --dial-face2: #dfd2ae; --dial-ink: #241f17; --dial-red: #c23a22; --dial-needle: #c23a22;
-  --scope-bg: #0f0e0c; --scope-grid: rgba(239,230,208,.08); --scope-text: rgba(226,216,196,.5);
+  --bg: #0a0a09; --surface: #141311; --text: #f6f1e6; --muted: #c9c1b0; --faint: #9c9585;
+  --accent: #f0664a; --accent-ink: #160a06; --sel: #f6f1e6; --sel-ink: #14120e;
+  --btn: #f6f1e6; --btn-ink: #14120e;
+  --trace: #f6f1e6; --wave: rgba(230,220,198,.26); --glow: rgba(239,232,216,.05); --disc: #11100d;
+  --dial-face: #f3ebd7; --dial-face2: #dfd2ae; --dial-ink: #241f17; --dial-red: #c8391f; --dial-needle: #c8391f;
+  --scope-bg: #0f0e0c; --scope-grid: rgba(246,238,220,.11); --scope-text: #a8a091;
   --rack: #1b1915; --rack2: #12110e;
   --paper: #f1ead9; --paper-ink: #1c1914;
-  --good: #9fbfa6; --warn: #d6b676; --bad: #e0705f; --info: #9fb0c2;
+  --good: #9fd0ac; --warn: #e6c079; --bad: #f08a78; --info: #a9c0d8;
   --display: 'Bodoni Moda Variable', 'Didot', 'Bodoni MT', Georgia, serif; --display-weight: 400; --legend: .18em; --grain: .06; --logo: none; --scheme: dark;
 }
 [data-theme='paper'] {
   /* Light: cream stock and ink, like a printed sleeve */
-  --bg: #efe9db; --surface: #f8f4ea; --text: #1c1914; --muted: #6a6457; --faint: #958e7f;
-  --accent: #b23a22; --accent-ink: #fbf6ec; --sel: #1c1914; --sel-ink: #f6f1e6;
-  --btn: #1c1914; --btn-ink: #f6f1e6;
-  --trace: #1c1914; --wave: rgba(40,34,24,.24); --glow: rgba(60,40,10,.04); --disc: #f6f1e5;
+  --bg: #f2ecdf; --surface: #fbf8f0; --text: #16130e; --muted: #4a4438; --faint: #6b6456;
+  --accent: #a52f1a; --accent-ink: #fbf6ec; --sel: #16130e; --sel-ink: #f6f1e6;
+  --btn: #16130e; --btn-ink: #f6f1e6;
+  --trace: #16130e; --wave: rgba(40,34,24,.30); --glow: rgba(60,40,10,.04); --disc: #f6f1e5;
   --dial-face: #fbf6ea; --dial-face2: #ece2c9; --dial-ink: #231f18; --dial-red: #b23a22; --dial-needle: #b23a22;
-  --scope-bg: #f4efe3; --scope-grid: rgba(40,34,24,.09); --scope-text: rgba(50,44,34,.55);
+  --scope-bg: #f4efe3; --scope-grid: rgba(40,34,24,.13); --scope-text: #5a5447;
   --rack: #e6dfcf; --rack2: #dcd4c1;
   --paper: #fffdf7; --paper-ink: #1c1914;
-  --good: #3f7a55; --warn: #9a6b17; --bad: #a83a2e; --info: #3f5f86;
+  --good: #2f6a47; --warn: #7d5510; --bad: #9c2f24; --info: #34557d;
   --display: 'Bodoni Moda Variable', 'Didot', 'Bodoni MT', Georgia, serif; --display-weight: 400; --legend: .18em; --grain: .05; --logo: invert(1); --scheme: light;
 }
 :root {
   --t4: color-mix(in srgb, var(--text) 4%, transparent); --t7: color-mix(in srgb, var(--text) 7%, transparent);
-  --t10: color-mix(in srgb, var(--text) 10%, transparent); --t16: color-mix(in srgb, var(--text) 16%, transparent);
-  --line: var(--t7); --line2: var(--t16);
+  --t10: color-mix(in srgb, var(--text) 11%, transparent); --t16: color-mix(in srgb, var(--text) 22%, transparent);
+  --line: var(--t10); --line2: var(--t16);
   --played: color-mix(in srgb, var(--text) 88%, transparent);
   --sans: 'Instrument Sans Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: var(--sans);
@@ -856,3 +856,47 @@ body { font-size: 14.5px; font-optical-sizing: auto; font-feature-settings: 'ss0
   .h-facts li { border-left: 0; }
   .btn.big { width: 100%; }
 }
+
+/* ===================================================================== */
+/* Legibility: a measured contrast scale and no text under 11 px          */
+/* text >= 14:1 · secondary >= 7:1 · tertiary >= 4.5:1 on every background */
+/* ===================================================================== */
+body { font-size: 15px; }
+.fine { font-size: 12.5px; color: var(--faint); line-height: 1.55; }
+.eyebrow, .rk-label, .ln-head, .lv-head, .tp-label, .dc-k, .panel-body h4, .sheet-body h5, .saved h5, .meter-switch button, .rk-numbers .switch { font-size: 11px; color: var(--muted); letter-spacing: .16em; }
+.r-label, .b-label, .rk-numbers .readout .r-label { font-size: 10.5px; color: var(--muted); letter-spacing: .12em; }
+.r-unit, .rk-numbers .readout .r-unit, .rk-note, .c-l, .lv-head i { font-size: 11px; color: var(--faint); }
+.tp-abs { font-size: 12px; color: var(--muted); }
+.ln-num, .lv-name i { color: var(--muted); font-size: 13px; }
+.ln-f { color: var(--text); opacity: .86; font-size: 13.5px; }
+.ln-f .none, .ln-title .none { color: var(--faint); opacity: 1; }
+.h-facts { color: var(--muted); font-size: 12.5px; } .h-artist { color: var(--muted); }
+.lv-row .r { color: var(--text); opacity: .86; } .lv-sum { color: var(--muted); }
+.muted { color: var(--muted); }
+.field > span, .qc-detail, .steps label > span > span { color: var(--muted); font-size: 13px; }
+::placeholder { color: var(--faint); opacity: 1; }
+.btn.ghost { border-color: var(--line2); }
+.btn:disabled { opacity: .5; }
+.badge { color: var(--text); font-size: 12px; }
+/* Bodoni has hairline strokes: give it weight wherever it is not very large */
+.sec h2, .fold h2, .slip h2, .sheet h3, .signin h2, .ac-main strong { font-weight: 500; }
+.h-artist, .ln-title i { font-weight: 400; }
+.dc-t { color: var(--muted); }
+.h-text h1 { font-weight: 400; }
+@media (max-width: 860px) { .h-text h1 { font-weight: 500; } }
+/* The paper slip keeps the same scale in ink */
+.slip { --muted: #4c463a; --faint: #6c6557; --t16: color-mix(in srgb, var(--paper-ink) 26%, transparent); --line2: var(--t16); }
+.slip .btn:disabled { opacity: .45; }
+/* Selection and focus are visible in both looks */
+::selection { background: var(--accent); color: var(--accent-ink); }
+/* Audit fixes: nothing under 11 px, no stacked transparency on small text */
+.wave-ch, .panel-body h4 span, .count, .qc-val i, .mtable th, .r-label, .b-label, .rk-numbers .readout .r-label { font-size: 11px; }
+.panel-body h4 span, .count { color: var(--text); }
+.ln-f { opacity: 1; color: color-mix(in srgb, var(--text) 88%, var(--bg)); }
+.ln-f .none, .ln-title .none { color: var(--faint); }
+.lv-head i { opacity: 1; color: var(--faint); font-size: 11px; }
+.lv-row .r { opacity: 1; color: color-mix(in srgb, var(--text) 88%, var(--bg)); }
+.lv-name i, .ln-num { color: var(--muted); }
+.mtable th, .qc-val i { color: var(--faint); }
+.wave-ch { color: var(--muted); }
+.rk-numbers .readout .r-label { letter-spacing: .05em; font-stretch: 82%; }
