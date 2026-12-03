@@ -737,7 +737,7 @@ html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
 .ln-dur { text-align: right; }
 .ln .t-bar { left: 54px; }
 .foot { padding: 10px 4px 0; }
-@container (max-width: 700px) {
+@container (max-width: 600px) {
   /* Narrow: each value keeps its label, under the title */
   .ln-head { display: none; }
   .ln, .liner.has-isrc .ln, .liner.is-ddp .ln, .liner.is-ddp.has-isrc .ln { grid-template-columns: 30px minmax(0, 1fr) auto; row-gap: 6px; }
