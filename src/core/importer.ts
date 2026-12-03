@@ -8,6 +8,8 @@ export interface ImportResult {
   masters: Master[];
   /** For DDP masters: every file of the set, for checksum verification. */
   ddpFiles: Map<string, Map<string, Blob>>;
+  /** The files each master was imported from (for sharing). */
+  origins: Map<string, NamedBlob[]>;
   errors: string[];
 }
 export type Progress = (label: string, fraction?: number) => void;
@@ -43,13 +45,14 @@ async function unzip(name: string, blob: Blob, progress: Progress): Promise<Name
 
 const base = (p: string) => p.replace(/\\/g, '/').split('/').pop()!;
 
-async function importGroup(label: string, files: NamedBlob[], res: ImportResult, progress: Progress) {
+async function importGroup(label: string, files: NamedBlob[], res: ImportResult, progress: Progress, archive?: NamedBlob) {
   if (findDdpDir(files) !== null) {
     progress(`Reading DDP ${label}`);
     const dir = findDdpDir(files)!;
     const m = await parseDdp(files, base(dir) || label.replace(/\.zip$/i, ''));
     res.masters.push(m);
     res.ddpFiles.set(m.id, ddpFileBlobs(files));
+    res.origins.set(m.id, archive ? [archive] : [...ddpFileBlobs(files)].map(([name, blob]) => ({ name, blob })));
     return;
   }
   const audio = files.filter((f) => AUDIO_EXT.test(f.name) && !base(f.name).startsWith('._'));
@@ -60,7 +63,9 @@ async function importGroup(label: string, files: NamedBlob[], res: ImportResult,
   for (const f of audio.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))) {
     try {
       progress(`Reading ${base(f.name)}`);
-      res.masters.push(await parseAudioFile(base(f.name), f.blob, (p) => progress(`Decoding ${base(f.name)}`, p)));
+      const m = await parseAudioFile(base(f.name), f.blob, (p) => progress(`Decoding ${base(f.name)}`, p));
+      res.masters.push(m);
+      res.origins.set(m.id, [audio.length === 1 && archive ? archive : { name: base(f.name), blob: f.blob }]);
     } catch (e) {
       res.errors.push(`${base(f.name)}: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -68,11 +73,11 @@ async function importGroup(label: string, files: NamedBlob[], res: ImportResult,
 }
 
 export async function importFiles(files: NamedBlob[], progress: Progress = () => {}): Promise<ImportResult> {
-  const res: ImportResult = { masters: [], ddpFiles: new Map(), errors: [] };
+  const res: ImportResult = { masters: [], ddpFiles: new Map(), origins: new Map(), errors: [] };
   const loose: NamedBlob[] = [];
   for (const f of files) {
     if (/\.zip$/i.test(f.name)) {
-      try { await importGroup(base(f.name), await unzip(base(f.name), f.blob, progress), res, progress); }
+      try { await importGroup(base(f.name), await unzip(base(f.name), f.blob, progress), res, progress, f); }
       catch (e) { res.errors.push(e instanceof Error ? e.message : String(e)); }
     } else loose.push(f);
   }

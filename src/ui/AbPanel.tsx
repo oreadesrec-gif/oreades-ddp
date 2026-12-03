@@ -7,7 +7,7 @@ import { fmtDb, fmtRate } from '../core/util';
 const desc = (m: Master) => `${fmtRate(m.source.sampleRate)} · ${m.source.bitDepth}-bit${m.source.isFloat ? ' float' : ''}`;
 const loud = (m: Master) => (m.analysis?.loudness ? integratedLoudness(m.analysis, 0, m.analysis.frames) : NaN);
 
-export function AbPanel({ master, onOpen }: { master: Master; onOpen: () => void }) {
+export function AbPanel({ master, onOpen }: { master: Master; onOpen?: () => void }) {
   const masters = useStore((s) => s.masters);
   const compareId = useStore((s) => s.compareId);
   const side = useStore((s) => s.side);
@@ -33,7 +33,7 @@ export function AbPanel({ master, onOpen }: { master: Master; onOpen: () => void
           {others.map((m) => <option key={m.id} value={m.id}>{m.name} — {desc(m)}</option>)}
         </select>
       </label>
-      <button className="btn ghost" onClick={onOpen}>Open another master…</button>
+      {onOpen && <button className="btn ghost" onClick={onOpen}>Open another master…</button>}
       {b && (
         <>
           <div className="ab-cards">

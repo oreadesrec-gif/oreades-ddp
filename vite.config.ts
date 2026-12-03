@@ -11,7 +11,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'worklet.js'],
+      includeAssets: ['worklet.js'],
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm}'],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
@@ -20,8 +20,8 @@ export default defineConfig({
         name: 'DDP Pocket',
         short_name: 'DDP Pocket',
         description: 'Professional DDP master player, loudness meter and QC tool.',
-        theme_color: '#0b0c0e',
-        background_color: '#0b0c0e',
+        theme_color: '#070708',
+        background_color: '#070708',
         display: 'standalone',
         orientation: 'any',
         start_url: './',

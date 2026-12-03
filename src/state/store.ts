@@ -8,6 +8,7 @@ import type { NamedBlob } from '../core/ddp';
 import { buildDemoDdp } from '../core/demo';
 import { BUILTIN_PROFILES, type Profile } from '../core/qc';
 import AnalysisWorker from '../core/analysis.worker?worker';
+import { getToken, packFiles, server, ServerError, type SharedMaster } from '../core/server';
 
 export type Panel = 'tracks' | 'meters' | 'qc' | 'ab' | 'info';
 
@@ -38,6 +39,13 @@ interface State extends Settings {
   panel: Panel;
   outputRate: number | null;
   resampling: boolean;
+  /** Opened through a share link: read-only, no import. */
+  artist: boolean;
+  /** Share link could not be opened. */
+  linkError: string | null;
+  producer: { configured: boolean | null; signedIn: boolean; shares: SharedMaster[]; free: number | null };
+  /** Master id -> share id, for masters already on the server. */
+  shared: Record<string, string>;
 }
 
 export const useStore = create<State>(() => ({
@@ -45,6 +53,7 @@ export const useStore = create<State>(() => ({
   masters: [], activeId: null, compareId: null, side: 'A', abTrimDb: 0, abOffsetSec: 0,
   playing: false, monitor: 'stereo', meterScope: 'album', trackIndex: 0, inPause: false,
   busy: null, errors: [], panel: 'tracks', outputRate: null, resampling: false,
+  artist: false, linkError: null, producer: { configured: null, signedIn: !!getToken(), shares: [], free: null }, shared: {},
 }));
 const set = useStore.setState, get = useStore.getState;
 
@@ -56,6 +65,8 @@ useStore.subscribe((s) => {
 export const engine = new Engine();
 const ddpFiles = new Map<string, Map<string, Blob>>();
 const workers = new Map<string, Worker>();
+const origins = new Map<string, NamedBlob[]>();
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Non-reactive transport position (frames of master A), for 60 fps drawing. */
 export const transport = { pos: 0 };
@@ -164,11 +175,12 @@ export function runAnalysis(id: string) {
 // ---------------------------------------------------------------- actions
 export const actions = {
   async importFiles(files: NamedBlob[]) {
-    if (!files.length) return;
+    if (!files.length) return [];
     set({ busy: { label: 'Reading files' }, errors: [] });
     try {
       const res = await importFiles(files, (label, fraction) => set({ busy: { label, fraction } }));
       for (const [id, f] of res.ddpFiles) ddpFiles.set(id, f);
+      for (const [id, f] of res.origins) origins.set(id, f);
       if (res.masters.length) {
         const hadActive = !!get().activeId;
         set((s) => ({ masters: [...s.masters, ...res.masters] }));
@@ -177,9 +189,11 @@ export const actions = {
         else if (!get().compareId && res.masters.length === 1) set({ panel: 'ab' });
       }
       set({ errors: res.errors });
+      return res.masters;
     } catch (e) {
       set({ errors: [e instanceof Error ? e.message : String(e)] });
     } finally { set({ busy: null }); }
+    return [];
   },
   /** Open masters hosted next to the app (masters/ folder) or at a full HTTPS URL. */
   async importUrls(refs: string[]) {
@@ -229,7 +243,7 @@ export const actions = {
   },
   remove(id: string) {
     const s = get();
-    workers.get(id)?.terminate(); workers.delete(id); ddpFiles.delete(id);
+    workers.get(id)?.terminate(); workers.delete(id); ddpFiles.delete(id); origins.delete(id);
     const masters = s.masters.filter((m) => m.id !== id);
     if (s.compareId === id) void actions.setCompare(null);
     set({ masters });
@@ -308,4 +322,77 @@ export const actions = {
   setPanel(panel: Panel) { set({ panel }); },
   setMeterScope(meterScope: 'album' | 'track') { set({ meterScope }); },
   dismissErrors() { set({ errors: [] }); },
+
+  // ------------------------------------------------------------ share links (artist side)
+  async openShared(ids: string[]) {
+    set({ artist: true, linkError: null });
+    for (const id of ids) {
+      try {
+        set({ busy: { label: 'Opening master' } });
+        const info = await server.info(id);
+        const res = await fetch(server.fileUrl(id));
+        if (!res.ok || !res.body) throw new Error('This link is no longer available.');
+        const reader = res.body.getReader();
+        const blobs: Blob[] = [];
+        let pending: BlobPart[] = [], bytes = 0, got = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          pending.push(value); bytes += value.length; got += value.length;
+          if (bytes > 16 << 20) { blobs.push(new Blob(pending)); pending = []; bytes = 0; }
+          set({ busy: { label: `Downloading ${info.title}`, fraction: got / info.size } });
+        }
+        blobs.push(new Blob(pending));
+        const masters = await actions.importFiles([{ name: info.name, blob: new Blob(blobs) }]);
+        if (!masters.length) throw new Error(get().errors[0] ?? 'This master could not be opened.');
+        set((s) => ({ shared: { ...s.shared, ...Object.fromEntries(masters.map((m) => [m.id, id])) } }));
+      } catch (e) {
+        set({ busy: null, linkError: e instanceof TypeError ? 'The server cannot be reached. Check your connection and reload.' : message(e), errors: [] });
+        return;
+      }
+    }
+    set({ busy: null });
+  },
+
+  // ------------------------------------------------------------ producer access
+  async producerStatus() {
+    try {
+      const st = await server.status();
+      set((s) => ({ producer: { ...s.producer, configured: st.configured, signedIn: st.signedIn } }));
+      if (st.signedIn) await actions.producerRefresh();
+    } catch { set((s) => ({ producer: { ...s.producer, configured: null, signedIn: false } })); }
+  },
+  async producerRefresh() {
+    try {
+      const l = await server.list();
+      set((s) => ({ producer: { ...s.producer, signedIn: true, shares: l.masters, free: l.free } }));
+    } catch (e) {
+      if (e instanceof ServerError && e.status === 401) { server.logout(); set((s) => ({ producer: { ...s.producer, signedIn: false, shares: [] } })); }
+      throw e;
+    }
+  },
+  async producerSignIn(password: string, setup: boolean) {
+    if (setup) await server.setup(password); else await server.login(password);
+    set((s) => ({ producer: { ...s.producer, configured: true, signedIn: true } }));
+    await actions.producerRefresh();
+  },
+  producerSignOut() { server.logout(); set((s) => ({ producer: { ...s.producer, signedIn: false, shares: [] } })); },
+  /** Upload the master's original files and return the share link. */
+  async shareMaster(id: string, onProgress: (label: string, f: number) => void): Promise<string> {
+    const m = get().masters.find((x) => x.id === id), files = origins.get(id);
+    if (!m || !files?.length) throw new Error('The original files of this master are no longer available. Open it again.');
+    const packed = await packFiles(files, (f) => onProgress('Preparing', f));
+    const sm = await server.upload(packed.blob, {
+      title: m.album.title || m.name, artist: m.album.performer ?? '', name: packed.name, kind: m.kind,
+      tracks: m.tracks.length, duration: m.source.frames / m.source.sampleRate,
+    }, (f) => onProgress('Uploading', f));
+    set((s) => ({ shared: { ...s.shared, [id]: sm.id } }));
+    await actions.producerRefresh();
+    return server.linkFor(sm.id);
+  },
+  async unshare(shareId: string) {
+    await server.remove(shareId);
+    set((s) => ({ shared: Object.fromEntries(Object.entries(s.shared).filter(([, v]) => v !== shareId)) }));
+    await actions.producerRefresh();
+  },
 };

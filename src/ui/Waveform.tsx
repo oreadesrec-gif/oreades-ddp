@@ -29,9 +29,9 @@ function buildMips(w: Wave): Mip[] {
 }
 
 const C = {
-  bg: '#0b0c0e', lane: '#0f1114', wave: '#56606e', played: '#e9b872', head: '#ffffff',
-  marker: 'rgba(233,184,114,0.75)', pause: 'rgba(255,255,255,0.045)', grid: 'rgba(255,255,255,0.07)',
-  text: 'rgba(255,255,255,0.55)', clip: '#ff5a4f',
+  bg: '#0c0c0e', lane: 'rgba(255,255,255,0.022)', wave: 'rgba(255,255,255,0.24)', played: '#f3ead9', head: '#ffffff',
+  marker: 'rgba(255,255,255,0.5)', pause: 'rgba(255,255,255,0.05)', grid: 'rgba(255,255,255,0.06)',
+  text: 'rgba(255,255,255,0.5)', clip: '#ff5d52',
 };
 const STEPS = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1200];
 
@@ -203,7 +203,9 @@ export function Waveform({ master }: { master: Master }) {
         }
       }
       g.fillStyle = C.wave; g.fill(rest);
-      g.fillStyle = C.played; g.fill(played);
+      const grad = g.createLinearGradient(0, rulerH, 0, H);
+      grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.5, '#ead9bb'); grad.addColorStop(1, '#ffffff');
+      g.fillStyle = grad; g.fill(played);
       g.fillStyle = C.grid;
       g.fillRect(0, laneY[0] + laneH / 2, W, 1); g.fillRect(0, laneY[1] + laneH / 2, W, 1);
 
@@ -218,7 +220,7 @@ export function Waveform({ master }: { master: Master }) {
       }
 
       // Ruler
-      g.font = '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      g.font = "10px 'Geist Mono Variable', ui-monospace, Menlo, monospace";
       g.textBaseline = 'middle';
       const step = STEPS.find((s) => (s * sr) / v.fpp >= 84) ?? 1200;
       const t0 = Math.ceil((v.left / sr + absOffset) / step) * step;
@@ -230,22 +232,25 @@ export function Waveform({ master }: { master: Master }) {
       }
 
       // Track markers
-      g.font = '600 10px ui-sans-serif, system-ui, sans-serif';
+      g.font = "600 10px 'Geist Mono Variable', ui-monospace, monospace";
       for (const t of m.tracks) {
         const x = X(t.index1);
         if (x < -40 || x > W) continue;
         g.fillStyle = C.marker; g.fillRect(x, rulerH - 8, 1, H - rulerH + 8);
         const label = String(t.number).padStart(2, '0');
         const tw = g.measureText(label).width + 8;
-        g.fillStyle = C.played; g.fillRect(x, rulerH - 8, tw, 13);
-        g.fillStyle = '#16120a'; g.fillText(label, x + 4, rulerH - 1);
+        g.fillStyle = '#ffffff'; g.beginPath(); g.roundRect(x, rulerH - 9, tw, 14, [0, 4, 4, 0]); g.fill();
+        g.fillStyle = '#0a0a0b'; g.fillText(label, x + 4, rulerH - 1.5);
       }
 
       // Playhead
-      if (headX >= 0 && headX <= W) { g.fillStyle = C.head; g.fillRect(Math.round(headX), 0, 1, H); }
+      if (headX >= 0 && headX <= W) {
+        g.fillStyle = 'rgba(255,255,255,0.10)'; g.fillRect(Math.round(headX) - 2, 0, 5, H);
+        g.fillStyle = C.head; g.fillRect(Math.round(headX), 0, 1.5, H);
+      }
 
       if (!mp && !(useRaw && raw.current.data.length)) {
-        g.fillStyle = C.text; g.font = '12px ui-sans-serif, system-ui, sans-serif'; g.textAlign = 'center';
+        g.fillStyle = C.text; g.font = "13px 'Geist Variable', system-ui, sans-serif"; g.textAlign = 'center';
         const p = m.analysisProgress;
         g.fillText(m.analysisError ? 'Analysis failed' : `Analysing audio${p !== undefined ? ` · ${Math.round(p * 100)}%` : '…'}`, W / 2, rulerH + laneH);
         g.textAlign = 'start';
@@ -255,7 +260,7 @@ export function Waveform({ master }: { master: Master }) {
       const { w: OW, h: OH } = size(over);
       const o = over.getContext('2d')!;
       o.setTransform(d, 0, 0, d, 0, 0);
-      o.fillStyle = C.lane; o.fillRect(0, 0, OW, OH);
+      o.clearRect(0, 0, OW, OH);
       if (mp) {
         let lv = 0;
         const ofpp = frames / OW;
@@ -269,9 +274,9 @@ export function Waveform({ master }: { master: Master }) {
           const hgt = Math.max(1, (pk / 32767) * (OH - 6));
           (x < hx ? p1 : p2).rect(x, (OH - hgt) / 2, 1, hgt);
         }
-        o.fillStyle = '#3d4550'; o.fill(p2); o.fillStyle = '#a98552'; o.fill(p1);
+        o.fillStyle = 'rgba(255,255,255,0.2)'; o.fill(p2); o.fillStyle = '#e6dcc8'; o.fill(p1);
       }
-      for (const t of m.tracks) { o.fillStyle = 'rgba(233,184,114,0.5)'; o.fillRect((t.index1 / frames) * OW, 0, 1, OH); }
+      for (const t of m.tracks) { o.fillStyle = 'rgba(255,255,255,0.28)'; o.fillRect((t.index1 / frames) * OW, 0, 1, OH); }
       const vx = (v.left / frames) * OW, vw = Math.max(3, ((W * v.fpp) / frames) * OW);
       if (vw < OW - 1) {
         o.fillStyle = 'rgba(255,255,255,0.10)'; o.fillRect(vx, 0, vw, OH);

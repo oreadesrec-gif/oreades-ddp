@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { actions, activeMaster, useStore, type Panel } from './state/store';
 import type { NamedBlob } from './core/ddp';
-import { fmtRate } from './core/util';
+import { clock, fmtRate } from './core/util';
+import { ProducerSheet } from './ui/ProducerSheet';
 import { Waveform } from './ui/Waveform';
 import { TrackList } from './ui/TrackList';
 import { Transport } from './ui/Transport';
@@ -52,15 +53,27 @@ export function App() {
   const wide = useMedia('(min-width: 900px)');
   const fileRef = useRef<HTMLInputElement>(null), dirRef = useRef<HTMLInputElement>(null);
   const started = useRef(false);
+  const artist = useStore((s) => s.artist);
+  const linkError = useStore((s) => s.linkError);
+  const signedIn = useStore((s) => s.producer.signedIn);
+  const isShared = useStore((s) => !!(s.activeId && s.shared[s.activeId]));
+  const [producerOpen, setProducerOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const [drag, setDrag] = useState(false);
   const open = () => fileRef.current?.click();
 
   // Masters referenced in the link: ?master=album.zip (file in masters/) or a full URL.
   useEffect(() => {
-    const refs = new URLSearchParams(location.search).getAll('master').filter(Boolean);
-    if (refs.length && !useStore.getState().masters.length && !started.current) { started.current = true; void actions.importUrls(refs); }
+    if (started.current) return;
+    started.current = true;
+    const q = new URLSearchParams(location.search);
+    const shared = q.getAll('m').filter(Boolean), refs = q.getAll('master').filter(Boolean);
+    if (shared.length) void actions.openShared(shared);
+    else if (refs.length) void actions.importUrls(refs);
   }, []);
+
+  // Know whether a producer session is active (shows the Share button).
+  useEffect(() => { if (!new URLSearchParams(location.search).has('m')) void actions.producerStatus(); }, []);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -93,9 +106,12 @@ export function App() {
 
   const onDrop = async (e: React.DragEvent) => {
     e.preventDefault(); setDrag(false);
+    if (artist) return;
     void actions.importFiles(await fromDrop(e.dataTransfer));
   };
-  const shown: Panel = wide && panel === 'tracks' ? 'meters' : panel;
+  const tabs = TABS.filter((t) => t.id !== 'ab' || !artist || masters.length > 1);
+  const shownRaw: Panel = wide && panel === 'tracks' ? 'meters' : panel;
+  const shown: Panel = tabs.some((t) => t.id === shownRaw) ? shownRaw : 'meters';
 
   return (
     <div className={'app' + (drag ? ' dragging' : '')} onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false); }} onDrop={onDrop}>
@@ -103,13 +119,12 @@ export function App() {
       <input ref={dirRef} type="file" hidden {...({ webkitdirectory: '' } as any)} onChange={(e) => { void actions.importFiles(named(e.target.files ?? [])); e.target.value = ''; }} />
 
       <header className="top">
-        <div className="brand"><img src="./icon.svg" alt="" width={26} height={26} /><span>DDP <b>Pocket</b></span></div>
+        <div className="brand"><img src="./logo-mark.png" alt="Oreades Recording Company" width={30} height={30} /><span>DDP <b>Pocket</b></span></div>
         {master && (
           <div className="master-pick">
-            <button className="master-btn" onClick={() => setMenu((m) => !m)} aria-expanded={menu}>
+            <button className="master-btn" onClick={() => setMenu((m) => !m)} aria-expanded={menu} disabled={artist && masters.length < 2}>
               <span className="m-name">{master.name}</span>
-              <span className="m-fmt">{master.kind === 'ddp' ? 'DDP' : master.file?.container} · {fmtRate(master.source.sampleRate)} / {master.source.bitDepth}{master.source.isFloat ? 'f' : ''}</span>
-              <Icon name="chevron" size={16} />
+              {!(artist && masters.length < 2) && <Icon name="chevron" size={16} />}
             </button>
             {menu && (
               <>
@@ -121,18 +136,24 @@ export function App() {
                         <span>{m.name}</span>
                         <span className="fine">{m.kind === 'ddp' ? `DDP · ${m.tracks.length} tracks` : m.file?.container} · {fmtRate(m.source.sampleRate)} / {m.source.bitDepth}-bit{m.analysisProgress !== undefined ? ` · analysing ${Math.round(m.analysisProgress * 100)}%` : ''}</span>
                       </button>
-                      <button className="icon-btn" onClick={() => actions.remove(m.id)} aria-label={`Close ${m.name}`}><Icon name="close" size={16} /></button>
+                      {!artist && <button className="icon-btn" onClick={() => actions.remove(m.id)} aria-label={`Close ${m.name}`}><Icon name="close" size={16} /></button>}
                     </div>
                   ))}
-                  <button className="menu-item add" onClick={() => { setMenu(false); open(); }}><Icon name="plus" size={16} /> Open files or ZIP…</button>
-                  {canPickFolder && <button className="menu-item add" onClick={() => { setMenu(false); dirRef.current?.click(); }}><Icon name="folder" size={16} /> Open DDP folder…</button>}
+                  {!artist && <button className="menu-item add" onClick={() => { setMenu(false); open(); }}><Icon name="plus" size={16} /> Open files or ZIP…</button>}
+                  {!artist && canPickFolder && <button className="menu-item add" onClick={() => { setMenu(false); dirRef.current?.click(); }}><Icon name="folder" size={16} /> Open DDP folder…</button>}
                 </div>
               </>
             )}
           </div>
         )}
         <span className="grow" />
-        {master && <button className="btn ghost" onClick={open}><Icon name="plus" size={16} /><span className="hide-s">Open</span></button>}
+        {artist ? <span className="pill">Shared master · read-only</span> : (
+          <>
+            {master && signedIn && <button className="btn solid" onClick={() => setProducerOpen(true)}><Icon name="share" size={16} /><span className="hide-s">{isShared ? 'Shared' : 'Share'}</span></button>}
+            {master && <button className="btn ghost" onClick={open}><Icon name="plus" size={16} /><span className="hide-s">Open</span></button>}
+            <button className="btn ghost" onClick={() => setProducerOpen(true)} title="Producer access" aria-label="Producer access"><Icon name="lock" size={16} /><span className="hide-s">Producer</span></button>
+          </>
+        )}
       </header>
 
       {errors.length > 0 && (
@@ -144,43 +165,63 @@ export function App() {
 
       {!master ? (
         <main className="welcome">
-          <div className="drop">
-            <img src="./icon.svg" alt="" width={72} height={72} />
-            <h1>Open a master</h1>
-            <p>Drop a DDP folder, a ZIP archive or audio files here.</p>
-            <div className="row center wrap">
-              <button className="btn solid big" onClick={open}><Icon name="file" size={18} /> Choose files or ZIP</button>
-              {canPickFolder && <button className="btn ghost big" onClick={() => dirRef.current?.click()}><Icon name="folder" size={18} /> Choose DDP folder</button>}
+          {artist ? (
+            <div className="hero">
+              <img className="hero-logo" src="./logo-full.png" alt="Oreades Recording Company" />
+              {linkError ? (<><h1>This master is not available</h1><p>{linkError}</p><p className="fine">Ask the person who sent you this link for a new one.</p></>) : <p>Opening your master…</p>}
             </div>
-            <button className="link" onClick={() => void actions.loadDemo()}>or load the built-in demo master</button>
-            <p className="fine">DDP 2.00 filesets · WAV / BWF · AIFF · FLAC · ALAC — up to 24-bit / 192 kHz and 32-bit float.<br />Works offline. Your audio never leaves this device.</p>
-          </div>
+          ) : (
+            <div className="hero">
+              <img className="hero-logo" src="./logo-full.png" alt="Oreades Recording Company" />
+              <h1>DDP Pocket</h1>
+              <p>Listen to, measure and check your masters, exactly as they will be pressed.</p>
+              <div className="drop">
+                <span className="drop-hint">Drop a DDP folder, a ZIP archive or audio files</span>
+                <div className="row center wrap">
+                  <button className="btn solid big" onClick={open}><Icon name="file" size={18} /> Choose files or ZIP</button>
+                  {canPickFolder && <button className="btn ghost big" onClick={() => dirRef.current?.click()}><Icon name="folder" size={18} /> Choose DDP folder</button>}
+                </div>
+                <button className="link" onClick={() => void actions.loadDemo()}>or try the built-in demo master</button>
+              </div>
+              <p className="fine">DDP 2.00 · WAV / BWF · AIFF · FLAC · ALAC — up to 24-bit / 192 kHz and 32-bit float.<br />Works offline. Audio you open stays on this device unless you share it.</p>
+            </div>
+          )}
         </main>
       ) : (
         <>
           <Waveform master={master} />
           {!wide && (
             <nav className="tabs" role="tablist">
-              {TABS.map((t) => <button key={t.id} role="tab" aria-selected={panel === t.id} className={panel === t.id ? 'on' : ''} onClick={() => actions.setPanel(t.id)}>{t.label}</button>)}
+              {tabs.map((t) => <button key={t.id} role="tab" aria-selected={panel === t.id} className={panel === t.id ? 'on' : ''} onClick={() => actions.setPanel(t.id)}>{t.label}</button>)}
             </nav>
           )}
           <main className="content">
             {(wide || panel === 'tracks') && (
-              <div className="col col-tracks">
-                {wide && <div className="col-head"><span>{master.album.title || master.name}</span><span className="fine">{master.album.performer}{master.album.upc ? ` · ${master.album.upc}` : ''}</span></div>}
+              <div className="col col-tracks card">
+                <div className="album">
+                  <h2>{master.album.title || master.name}</h2>
+                  {master.album.performer && <p>{master.album.performer}</p>}
+                  <div className="chips">
+                    <span>{master.kind === 'ddp' ? master.ddp?.level || 'DDP' : master.file?.container}</span>
+                    <span>{fmtRate(master.source.sampleRate)} · {master.source.bitDepth}-bit{master.source.isFloat ? ' float' : ''}</span>
+                    {master.kind === 'ddp' && <span>{master.tracks.length} tracks</span>}
+                    <span>{clock(master.source.frames / master.source.sampleRate)}</span>
+                    {master.album.upc && <span>UPC {master.album.upc}</span>}
+                  </div>
+                </div>
                 <TrackList master={master} />
               </div>
             )}
             {(wide || panel !== 'tracks') && (
-              <div className="col col-side">
+              <div className="col col-side card">
                 {wide && (
                   <nav className="tabs" role="tablist">
-                    {TABS.filter((t) => t.id !== 'tracks').map((t) => <button key={t.id} role="tab" aria-selected={shown === t.id} className={shown === t.id ? 'on' : ''} onClick={() => actions.setPanel(t.id)}>{t.label}</button>)}
+                    {tabs.filter((t) => t.id !== 'tracks').map((t) => <button key={t.id} role="tab" aria-selected={shown === t.id} className={shown === t.id ? 'on' : ''} onClick={() => actions.setPanel(t.id)}>{t.label}</button>)}
                   </nav>
                 )}
                 {shown === 'meters' && <MetersPanel master={master} />}
                 {shown === 'qc' && <QcPanel master={master} />}
-                {shown === 'ab' && <AbPanel master={master} onOpen={open} />}
+                {shown === 'ab' && <AbPanel master={master} onOpen={artist ? undefined : open} />}
                 {shown === 'info' && <InfoPanel master={master} />}
               </div>
             )}
@@ -189,6 +230,7 @@ export function App() {
         </>
       )}
 
+      {producerOpen && <ProducerSheet onClose={() => setProducerOpen(false)} />}
       {busy && (
         <div className="busy" role="status">
           <div className="busy-card">
@@ -197,7 +239,7 @@ export function App() {
           </div>
         </div>
       )}
-      {drag && <div className="dropveil">Drop to open</div>}
+      {drag && !artist && <div className="dropveil">Drop to open</div>}
     </div>
   );
 }

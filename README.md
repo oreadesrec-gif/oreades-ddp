@@ -30,16 +30,21 @@ npx vite-node scripts/make-demo.ts out/   # write a synthetic test DDP (folder +
 
 `dist/` is a static site: host it on any HTTPS server and use "Add to Home Screen" / "Install app".
 
-## Hosting and shared masters
+## Hosting, producer access and artist links
 
-Upload the content of `dist/` to an HTTPS site (for example a sub-domain). To share a master, upload a DDP ZIP or an
-audio file into the `masters/` folder of the site and send the link `https://<site>/?master=<file name>`.
-Several `master=` parameters open several masters (for A/B). A full `https://` URL also works if that server allows
-cross-origin requests. `masters/.htaccess` disables directory listing, but files are not password protected:
-use file names that cannot be guessed.
+Upload the content of `dist/` to an HTTPS site with PHP 8 (the `Deploy` workflow does this by FTP on every push).
+
+- **Producer access** — the *Producer* button asks for a password. The first person to open it on a fresh server
+  chooses that password; it can be changed later. Signed in, the producer uploads the master currently open and gets a link.
+- **Artist link** — `https://<site>/?m=<id>` opens that master only, read-only: no import, no other master, nothing to
+  modify or delete. Player, meters, QC and PDF report all work. Deleting the master in the producer panel kills the link.
+- Server side is one file, `public/api.php`. Masters and the password hash are stored in `data/`, which the web server
+  never serves directly (files are only streamed by `api.php` to holders of the unguessable link id).
 
 ## Layout
+## Layout
 
+- `public/api.php` — server: producer password, uploads, share links
 - `src/core` — DDP and CD-Text parsers, audio file readers, analysis (loudness, peaks, clipping), QC profiles, PDF report
 - `src/audio` — playback engine, resampler; `public/worklet.js` is the audio processor
 - `src/ui`, `src/state` — interface and application state

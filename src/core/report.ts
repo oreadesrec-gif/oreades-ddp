@@ -1,6 +1,7 @@
 // PDF QC report.
 import type { Master } from './types';
 import type { QcReport, QcResult } from './qc';
+import logoUrl from '../assets/logo-black.png';
 import { clock, fmtDb, fmtRate, isrcPretty, msf } from './util';
 
 /** jsPDF core fonts are Latin-1 only. */
@@ -34,13 +35,19 @@ export async function buildReport(master: Master, rep: QcReport, appVersion: str
     }
   };
 
+  // Logo (top right)
+  try {
+    const buf = new Uint8Array(await (await fetch(logoUrl)).arrayBuffer());
+    doc.addImage(buf, 'PNG', W - M - 24, M + 4, 24, 23.2);
+  } catch { /* report works without the logo */ }
+
   // Header
   font(8, 'bold', grey); text('DDP POCKET  ·  MASTER QC REPORT', M, y);
   font(8, 'normal', grey); text(new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC', W - M, y, { align: 'right' });
   y += 9;
-  font(18, 'bold'); text(master.album.title || master.name, M, y, { maxWidth: CW }); y += 6;
+  font(18, 'bold'); text(master.album.title || master.name, M, y, { maxWidth: CW - 30 }); y += 6;
   if (master.album.performer) { font(11, 'normal', grey); text(master.album.performer, M, y); y += 6; }
-  y += 2;
+  y = Math.max(y + 2, M + 31);
 
   // Verdict
   const v = rep.verdict;
