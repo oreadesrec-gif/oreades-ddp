@@ -2,7 +2,11 @@
 import { Zip, ZipPassThrough } from 'fflate';
 import type { NamedBlob } from './ddp';
 
+export interface Feedback { status: 'approved' | 'changes'; name: string; message: string; at: number }
+
 export interface SharedMaster {
+  /** Answers from the artist (producer list only). */
+  feedback?: Feedback[];
   id: string; title: string; artist: string; name: string; size: number;
   kind: 'ddp' | 'file'; tracks: number; duration: number; created: number;
 }
@@ -39,11 +43,12 @@ export const server = {
   logout() { setToken(null); },
   list: () => call<{ masters: SharedMaster[]; free: number | null }>('list'),
   remove: (id: string) => call('delete', { body: { id } }),
+  feedback: (id: string, status: 'approved' | 'changes', name: string, message: string) => call('feedback', { body: { m: id, status, name, message } }),
   info: async (id: string) => (await call<{ master: SharedMaster }>('info', { query: { m: id } })).master,
   fileUrl: (id: string) => `${API}?${new URLSearchParams({ a: 'file', m: id })}`,
   linkFor: (id: string) => `${location.origin}${location.pathname}?m=${id}`,
 
-  async upload(file: Blob, meta: Omit<SharedMaster, 'id' | 'size' | 'created'>, onProgress: (f: number) => void): Promise<SharedMaster> {
+  async upload(file: Blob, meta: Omit<SharedMaster, 'id' | 'size' | 'created' | 'feedback'>, onProgress: (f: number) => void): Promise<SharedMaster> {
     const { id } = await call<{ id: string }>('upload-start', { body: { ...meta, size: file.size } });
     const CHUNK = 4 << 20;
     for (let offset = 0; offset < file.size;) {

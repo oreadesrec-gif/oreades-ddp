@@ -96,7 +96,7 @@ switch ($a) {
             $m = get_json($f);
             if (!$m) continue;
             if (empty($m['complete'])) { if (time() - $m['created'] > 86400) remove_master(dirname($f)); continue; }
-            $out[] = public_meta($m);
+            $out[] = public_meta($m) + ['feedback' => $m['feedback'] ?? []];
         }
         usort($out, fn($x, $y) => $y['created'] <=> $x['created']);
         ok(['masters' => $out, 'free' => @disk_free_space($DATA) ?: null]);
@@ -149,6 +149,26 @@ switch ($a) {
         $dir = master_dir($MASTERS, (string)(body()['id'] ?? ''));
         if (!is_dir($dir)) fail(404, 'This master no longer exists.');
         remove_master($dir);
+        ok();
+
+    case 'feedback': // public: the artist's verdict, sent from the share link
+        post();
+        $b = body();
+        $dir = master_dir($MASTERS, (string)($b['m'] ?? ''));
+        $m = get_json($dir . '/meta.json');
+        if (!$m || empty($m['complete'])) fail(404, 'This link is no longer available.');
+        $status = (string)($b['status'] ?? '');
+        if (!in_array($status, ['approved', 'changes'], true)) fail(400, 'Unknown answer.');
+        $name = clean($b['name'] ?? '', 80);
+        $message = mb_substr(trim(preg_replace('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u', '', (string)($b['message'] ?? '')) ?? ''), 0, 4000);
+        if ($name === '') fail(400, 'Please enter your name.');
+        if ($status === 'changes' && $message === '') fail(400, 'Please describe the changes you need.');
+        $fb = $m['feedback'] ?? [];
+        $recent = array_filter($fb, fn($f) => time() - $f['at'] < 3600);
+        if (count($recent) >= 10) fail(429, 'Too many messages in a short time. Try again later.');
+        $fb[] = ['status' => $status, 'name' => $name, 'message' => $message, 'at' => time()];
+        $m['feedback'] = array_slice($fb, -50);
+        put_json($dir . '/meta.json', $m);
         ok();
 
     case 'info': // public: reached through the share link

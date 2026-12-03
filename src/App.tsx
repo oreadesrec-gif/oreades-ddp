@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { actions, activeMaster, LOOKS, useStore, type Panel } from './state/store';
 import { Scopes } from './ui/Scopes';
+import { ReviewPanel, statusOf } from './ui/ReviewPanel';
 import type { NamedBlob } from './core/ddp';
 import { clock, fmtRate } from './core/util';
 import { ProducerSheet } from './ui/ProducerSheet';
@@ -40,7 +41,7 @@ async function fromDrop(dt: DataTransfer): Promise<NamedBlob[]> {
 }
 
 const TABS: { id: Panel; label: string }[] = [
-  { id: 'tracks', label: 'Tracks' }, { id: 'scope', label: 'Scope' }, { id: 'meters', label: 'Meters' }, { id: 'qc', label: 'QC' }, { id: 'ab', label: 'A/B' }, { id: 'info', label: 'Info' },
+  { id: 'tracks', label: 'Tracks' }, { id: 'review', label: 'Review' }, { id: 'scope', label: 'Scope' }, { id: 'meters', label: 'Meters' }, { id: 'qc', label: 'QC' }, { id: 'ab', label: 'A/B' }, { id: 'info', label: 'Info' },
 ];
 
 export function App() {
@@ -124,9 +125,24 @@ export function App() {
   const scopesOn = useStore((s) => s.scopes);
   const look = useStore((s) => s.look);
   const nextLook = () => actions.setLook(LOOKS[(LOOKS.findIndex((l) => l.id === look) + 1) % LOOKS.length].id);
+  const shares = useStore((s) => s.producer.shares);
+  const review = statusOf(shares.find((x) => x.id === activeShare)?.feedback);
+  const integrity = (() => {
+    if (!master) return null;
+    const d = master.ddp, md5 = master.analysis?.md5;
+    if (!d) return null;
+    if (d.problems.length || d.missingFiles.length) return { key: 'bad', label: 'Fileset problem', title: [...d.problems, ...d.missingFiles.map((f) => 'Missing: ' + f)].join(' ') };
+    if (d.checksums.length) {
+      if (!md5) return { key: 'waiting', label: 'Verifying files…', title: 'Comparing every file with the checksums delivered with the DDP.' };
+      const bad = d.checksums.filter((c) => md5[c.file.toUpperCase()] !== c.expected);
+      return bad.length ? { key: 'bad', label: 'Integrity problem', title: 'These files differ from the checksums delivered with the DDP: ' + bad.map((c) => c.file).join(', ') }
+        : { key: 'approved', label: 'Files verified', title: 'Every file is identical to the one prepared at the studio (MD5 checksums match).' };
+    }
+    return { key: 'approved', label: 'Valid DDP', title: 'The DDP fileset is complete and consistent. No checksum file was delivered with it.' };
+  })();
   const tabs = TABS.filter((t) => (t.id !== 'ab' || !artist || masters.length > 1) && (t.id !== 'scope' || !wide) && (t.id !== 'qc' || !artist)); // QC and its report are for the producer only
-  const shownRaw: Panel = wide && (panel === 'tracks' || panel === 'scope') ? 'meters' : panel;
-  const shown: Panel = tabs.some((t) => t.id === shownRaw) ? shownRaw : 'meters';
+  const shownRaw: Panel = wide && (panel === 'tracks' || panel === 'scope') ? (artist ? 'review' : 'meters') : panel;
+  const shown: Panel = tabs.some((t) => t.id === shownRaw) ? shownRaw : artist ? 'review' : 'meters';
 
   return (
     <div className={'app' + (drag ? ' dragging' : '')} onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={(e) => { if (e.currentTarget === e.target) setDrag(false); }} onDrop={onDrop}>
@@ -202,6 +218,18 @@ export function App() {
         </main>
       ) : (
         <>
+          <section className="band card">
+            <div className="band-cover" style={{ '--h': ((master.album.title || master.name).length * 37) % 360 } as React.CSSProperties}>{(master.album.title || master.name).slice(0, 1).toUpperCase()}</div>
+            <div className="band-main">
+              <h2>{master.album.title || master.name}</h2>
+              <p>{[master.album.performer, master.kind === 'ddp' ? `${master.tracks.length} tracks` : master.file?.container, clock(master.source.frames / master.source.sampleRate), master.album.upc && `Barcode ${master.album.upc}`].filter(Boolean).join('  ·  ')}</p>
+            </div>
+            <div className="band-side">
+              {integrity && <span className={'badge b-' + integrity.key} title={integrity.title}><Icon name={integrity.key === 'bad' ? 'warn' : 'check'} size={14} /> {integrity.label}</span>}
+              {activeShare && !artist && <span className={'badge b-' + review.key}>{review.label}</span>}
+              {artist && <button className="btn solid" onClick={() => actions.setPanel('review')}><Icon name="check" size={16} /><span>Review and approve</span></button>}
+            </div>
+          </section>
           <Waveform master={master} />
           {wide && scopesOn && <Scopes layout="strip" />}
           {!wide && (
@@ -212,19 +240,6 @@ export function App() {
           <main className="content">
             {(wide || panel === 'tracks') && (
               <div className="col col-tracks card">
-                <div className="album">
-                  <div className="album-main">
-                    <h2>{master.album.title || master.name}</h2>
-                    {master.album.performer && <p>{master.album.performer}</p>}
-                  </div>
-                  <div className="chips">
-                    <span>{master.kind === 'ddp' ? master.ddp?.level || 'DDP' : master.file?.container}</span>
-                    <span>{fmtRate(master.source.sampleRate)} · {master.source.bitDepth}-bit{master.source.isFloat ? ' float' : ''}</span>
-                    {master.kind === 'ddp' && <span>{master.tracks.length} tracks</span>}
-                    <span>{clock(master.source.frames / master.source.sampleRate)}</span>
-                    {master.album.upc && <span>UPC {master.album.upc}</span>}
-                  </div>
-                </div>
                 <TrackList master={master} />
               </div>
             )}
@@ -235,6 +250,7 @@ export function App() {
                     {tabs.filter((t) => t.id !== 'tracks' && t.id !== 'scope').map((t) => <button key={t.id} role="tab" aria-selected={shown === t.id} className={shown === t.id ? 'on' : ''} onClick={() => actions.setPanel(t.id)}>{t.label}</button>)}
                   </nav>
                 )}
+                {shown === 'review' && <ReviewPanel master={master} />}
                 {shown === 'scope' && <Scopes layout="stack" />}
                 {shown === 'meters' && <MetersPanel master={master} />}
                 {shown === 'qc' && !artist && <QcPanel master={master} />}

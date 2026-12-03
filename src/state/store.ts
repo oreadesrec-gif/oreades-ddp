@@ -10,7 +10,7 @@ import AnalysisWorker from '../core/analysis.worker?worker';
 import { offline } from '../core/offline';
 import { getToken, packFiles, server, ServerError, type SharedMaster } from '../core/server';
 
-export type Panel = 'tracks' | 'scope' | 'meters' | 'qc' | 'ab' | 'info';
+export type Panel = 'tracks' | 'review' | 'scope' | 'meters' | 'qc' | 'ab' | 'info';
 export type Look = 'studio' | 'phosphor' | 'signal';
 export const LOOKS: { id: Look; name: string; swatch: string }[] = [
   { id: 'studio', name: 'Heritage', swatch: 'linear-gradient(135deg, #f2e8cf 0 45%, #e0a04a 45% 60%, #100d0a 60%)' },

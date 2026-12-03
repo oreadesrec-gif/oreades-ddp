@@ -3,6 +3,7 @@ import { actions, useStore } from '../state/store';
 import { server } from '../core/server';
 import { clock, fmtBytes } from '../core/util';
 import { Icon } from './Icon';
+import { statusOf } from './ReviewPanel';
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -99,6 +100,7 @@ export function Home({ onOpen, onOpenFolder }: { onOpen: () => void; onOpenFolde
               <div className="ac-main">
                 <strong className="ellipsis">{s.title}</strong>
                 <span className="muted ellipsis">{s.artist || '—'}</span>
+                <span><span className={'badge b-' + statusOf(s.feedback).key}>{statusOf(s.feedback).label}</span></span>
                 <span className="fine">{[s.kind === 'ddp' ? `DDP · ${s.tracks} tracks` : 'Audio file', clock(s.duration), fmtBytes(s.size), new Date(s.created * 1000).toLocaleDateString('en-GB')].join(' · ')}</span>
               </div>
               <div className="ac-actions">
