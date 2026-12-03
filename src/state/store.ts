@@ -9,7 +9,7 @@ import { BUILTIN_PROFILES, type Profile } from '../core/qc';
 import AnalysisWorker from '../core/analysis.worker?worker';
 import { offline } from '../core/offline';
 import { buildBundle, openBundle, RemoteBlob } from '../core/bundle';
-import { getToken, prepareCover, server, ServerError, type Note, type SharedMaster, type VersionRef } from '../core/server';
+import { fetchRetry, getToken, prepareCover, server, ServerError, type Note, type SharedMaster, type VersionRef } from '../core/server';
 
 export type Panel = 'tracks' | 'review' | 'scope' | 'meters' | 'qc' | 'ab' | 'info';
 export type Look = 'ink' | 'paper';
@@ -408,7 +408,7 @@ export const actions = {
         // Fast path: the share carries a manifest, so it opens at once and streams.
         let manifest = blob ? await offline.manifest(id) : null;
         if (!manifest && !blob && info!.streamable) {
-          const res = await fetch(server.manifestUrl(id));
+          const res = await fetchRetry(server.manifestUrl(id));
           if (res.ok) manifest = await res.blob();
         }
         let masters: Master[];

@@ -1369,3 +1369,7 @@ body { font-size: 15px; }
   .tp-info { flex-direction: column; align-items: flex-start; gap: 3px; }
   .tp-title { font-size: 14.5px; }
 }
+@media (max-width: 899px) { .gain-word { display: none; } }
+@media (max-width: 899px) { .wave-bar { overflow-x: auto; scrollbar-width: none; } .wave-bar::-webkit-scrollbar { display: none; } .wave-bar > * { flex: none; } .wave-bar > .grow { flex: 1 0 0; } }
+.wave-bar .wave-tools button { white-space: nowrap; }
+@media (max-width: 360px) { .wave-bar { gap: 5px; padding-left: 6px; } .wave-bar .wave-tools button { min-width: 27px; } .wave-bar .wave-tools button.txt { padding: 0 6px; font-size: 11.5px; } .wave-comment { padding: 0 8px; } }

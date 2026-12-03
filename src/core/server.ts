@@ -37,13 +37,27 @@ async function call<T>(action: string, opts: { body?: unknown; raw?: Blob; query
   let body: BodyInit | undefined;
   if (opts.raw) { body = opts.raw; headers['Content-Type'] = 'application/octet-stream'; }
   else if (opts.body !== undefined) { body = JSON.stringify(opts.body); headers['Content-Type'] = 'application/json'; }
-  let res: Response;
-  try { res = await fetch(`${API}?${q}`, { method: body ? 'POST' : 'GET', headers, body, cache: 'no-store' }); }
-  catch { throw new ServerError('The server cannot be reached. Check your connection.', 0); }
+  let res: Response | undefined;
+  // Reading is safe to repeat: a dropped connection gets two more tries before the user is told.
+  for (let attempt = 0; !res; attempt++) {
+    try { res = await fetch(`${API}?${q}`, { method: body ? 'POST' : 'GET', headers, body, cache: 'no-store' }); }
+    catch {
+      if (body || attempt >= 2) throw new ServerError('The server cannot be reached. Check your connection.', 0);
+      await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+    }
+  }
   let json: any = null;
   try { json = await res.json(); } catch { /* not JSON */ }
   if (!res.ok || !json?.ok) throw new ServerError(json?.error ?? 'Sharing is not available on this server.', res.status);
   return json as T;
+}
+
+/** A plain download that survives a dropped connection (three tries). */
+export async function fetchRetry(url: string): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    try { return await fetch(url); }
+    catch (e) { if (attempt >= 2) throw e; await new Promise((r) => setTimeout(r, 700 * (attempt + 1))); }
+  }
 }
 
 export const server = {

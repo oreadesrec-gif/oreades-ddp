@@ -525,14 +525,14 @@ export function Waveform({ master }: { master: Master }) {
           </button>
         )}
         <div className="wave-tools">
-          <button onClick={() => { zoomAt(2); free(); }} title="Zoom out (−)" aria-label="Zoom out"><Icon name="minus" /></button>
-          <button onClick={() => { zoomAt(0.5); free(); }} title="Zoom in (+)" aria-label="Zoom in"><Icon name="plus" /></button>
+          <button className="hide-s" onClick={() => { zoomAt(2); free(); }} title="Zoom out (−)" aria-label="Zoom out"><Icon name="minus" /></button>
+          <button className="hide-s" onClick={() => { zoomAt(0.5); free(); }} title="Zoom in (+)" aria-label="Zoom in"><Icon name="plus" /></button>
           <button onClick={fitTrack} title="Show one track at a time: the view follows the current track" className={'txt' + (mode === 'track' ? ' on' : '')} aria-pressed={mode === 'track'}>Track</button>
           <button onClick={fitAll} title="Show the whole album (0)" className={'txt' + (mode === 'album' ? ' on' : '')} aria-pressed={mode === 'album'}>Album</button>
         </div>
         <div className="wave-tools">
           <button className={'txt' + (amp > 1 ? ' on' : '')} onClick={() => setAmp(amp === 1 ? 2 : amp === 2 ? 4 : amp === 4 ? 8 : 1)}
-            title="Magnify the waveform vertically to read quiet passages (display only: the sound does not change)" aria-label={`Waveform magnification: ${amp} times. Click to change.`}>Gain ×{amp}</button>
+            title="Magnify the waveform vertically to read quiet passages (display only: the sound does not change)" aria-label={`Waveform magnification: ${amp} times. Click to change.`}><span><span className="gain-word">Gain </span>×{amp}</span></button>
         </div>
         <div className="wave-tools" role="group" aria-label="Timeline height">
           {(['s', 'm', 'l'] as const).map((k) => <button key={k} className={'txt' + (size === k ? ' on' : '')} onClick={() => actions.setWaveSize(k)} title={{ s: 'Compact', m: 'Standard', l: 'Tall' }[k] + ' timeline'}>{k.toUpperCase()}</button>)}
