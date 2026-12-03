@@ -10,7 +10,7 @@ import { Home } from './ui/Home';
 import { Waveform } from './ui/Waveform';
 import { TrackList } from './ui/TrackList';
 import { Transport } from './ui/Transport';
-import { MetersPanel, TrackMeasures } from './ui/MetersPanel';
+import { RackNumbers, TrackMeasures } from './ui/MetersPanel';
 import { QcPanel } from './ui/QcPanel';
 import { AbPanel } from './ui/AbPanel';
 import { InfoPanel } from './ui/InfoPanel';
@@ -250,7 +250,7 @@ export function App() {
 
             <section className="strip"><Waveform master={master} /></section>
 
-            <Scopes levels={<MetersPanel master={master} compact rack />} />
+            <Scopes levels={<RackNumbers master={master} />} />
 
             <div className="notes">
               <section className="tracklist">

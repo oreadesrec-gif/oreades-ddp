@@ -900,3 +900,53 @@ body { font-size: 15px; }
 .mtable th, .qc-val i { color: var(--faint); }
 .wave-ch { color: var(--muted); }
 .rk-numbers .readout .r-label { letter-spacing: .05em; font-stretch: 82%; }
+
+/* ===================================================================== */
+/* Instrument panel: meters at a proper size, numbers on one line below   */
+/* ===================================================================== */
+.rack { display: block; padding: 0 26px; }
+.rk-row { display: grid; grid-template-columns: minmax(380px, 1.550fr) minmax(210px, .8fr) minmax(300px, 1.650fr); }
+.rk-mod { padding: 14px 18px 16px; gap: 10px; }
+.rk-row .rk-mod:first-child { padding-left: 4px; } .rk-row .rk-mod:last-child { padding-right: 4px; }
+.rk-meter .vu-faces, .rk-spectrum .rk-screen { height: 190px; }
+.rk-phase .rk-screen { height: 158px; }
+.vu-faces { gap: 12px; }
+.vu-faces canvas { border-radius: 5px; box-shadow: 0 1px 0 rgba(255,255,255,.08), 0 8px 18px rgba(0,0,0,.35); }
+.vu-faces.single canvas { box-shadow: inset 0 0 0 1px var(--line2); }
+.rk-screen { border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line2); }
+.corr2 { display: flex; flex-direction: column; gap: 3px; }
+.corr2 .c-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, color-mix(in srgb, var(--bad) 55%, transparent), var(--t16) 46%, var(--t16) 54%, color-mix(in srgb, var(--text) 45%, transparent)); position: relative; flex: none; }
+.c-pin { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1.500px; border-radius: 1px; background: var(--text); box-shadow: 0 0 0 2px var(--rack2); transition: left .05s linear; }
+.c-pin[data-neg='1'] { background: var(--bad); }
+.c-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.c-scale i { font-style: normal; }
+.rk-phase .c-val { font-size: 13px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; min-width: 0; }
+.c-val[data-neg='1'] { color: var(--bad); }
+/* Numbers strip */
+.rk-strip { display: flex; align-items: center; gap: 22px; padding: 12px 4px 14px; border-top: 1px solid var(--line); min-height: 66px; }
+.num-ctl { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; flex: none; }
+.num-ctl .switch { font: 600 11px var(--sans); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); gap: 8px; }
+.num-ctl .sw { transform: scale(.8); transform-origin: left; margin-right: -6px; }
+.num-msg { color: var(--muted); font-size: 13.5px; }
+.nums { flex: 1; display: grid; grid-template-columns: 1.500fr repeat(6, 1fr); min-width: 0; }
+.num { display: flex; flex-direction: column; gap: 3px; padding: 0 16px; border-left: 1px solid var(--line); min-width: 0; }
+.n-label { font: 600 11px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-stretch: 85%; }
+.n-value { font-size: 19px; font-weight: 500; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.n-value i { font-style: normal; font-size: 11px; font-weight: 500; color: var(--faint); margin-left: 5px; }
+.num.lead .n-value { font-size: 30px; line-height: 1; font-weight: 400; }
+.num.bad .n-value { color: var(--bad); }
+@media (max-width: 1180px) {
+  .rk-row { grid-template-columns: 1fr 1fr; }
+  .rk-row .rk-mod:first-child { grid-column: 1 / -1; padding-right: 4px; }
+  .rk-row .rk-mod:nth-child(2) { border-left: 0; padding-left: 4px; border-top: 1px solid var(--line); } .rk-row .rk-mod:nth-child(3) { border-top: 1px solid var(--line); }
+  .rk-spectrum .rk-screen { height: 158px; }
+  .rk-strip { flex-direction: column; align-items: stretch; gap: 12px; } .num-ctl { flex-direction: row; justify-content: space-between; align-items: center; }
+  .nums { grid-template-columns: repeat(4, 1fr); row-gap: 14px; } .num.lead { grid-column: 1 / -1; padding-left: 0; border-left: 0; } .num:nth-child(2), .num:nth-child(6) { padding-left: 0; border-left: 0; }
+}
+@media (max-width: 860px) {
+  .rack { padding: 0 14px; }
+  .rk-row { grid-template-columns: 1fr; }
+  .rk-row .rk-mod { border-left: 0; padding: 12px 0; border-top: 1px solid var(--line); } .rk-row .rk-mod:first-child { border-top: 0; }
+  .rk-meter .vu-faces { height: 118px; gap: 8px; } .rk-phase .rk-screen { height: 240px; } .rk-spectrum .rk-screen { height: 170px; }
+  .nums { grid-template-columns: repeat(2, 1fr); } .num { padding: 0 0 0 12px; } .num:nth-child(even) { padding-left: 0; border-left: 0; } .num:nth-child(odd):not(.lead) { border-left: 1px solid var(--line); }
+}

@@ -1,5 +1,5 @@
-// Live instruments: VU meters, goniometer with phase correlation, spectrum analyser.
-// They read the audio that is actually being played (engine.peek).
+// Live instruments: VU / peak / loudness meters, goniometer with phase
+// correlation, spectrum analyser. They read the audio actually being played.
 import { useEffect, useRef, useState } from 'react';
 import { activeMaster, engine, transport, useStore } from '../state/store';
 import { integratedLoudness, momentaryAt, shortTermAt } from '../core/analysis';
@@ -12,6 +12,7 @@ const MODES: { id: MeterMode; label: string; title: string }[] = [
 ];
 
 const N = 4096; // analysis window (frames)
+const FONT = "'Instrument Sans Variable', system-ui, sans-serif";
 
 // ---------------------------------------------------------------- FFT (radix-2, in place)
 const COS = new Float32Array(N / 2), SIN = new Float32Array(N / 2), HANN = new Float32Array(N), REV = new Uint16Array(N);
@@ -37,10 +38,16 @@ function fft(re: Float32Array, im: Float32Array) {
   }
 }
 
-interface Theme { light: boolean; display: string; face: string; face2: string; ink: string; red: string; trace: string; grid: string; text: string; bg: string; needle: string }
+interface Theme {
+  light: boolean; face: string; face2: string; ink: string; red: string; needle: string;
+  trace: string; grid: string; text: string; bg: string; warn: string; bad: string; accent: string;
+}
 function readTheme(el: HTMLElement): Theme {
   const cs = getComputedStyle(el), v = (n: string) => cs.getPropertyValue(n).trim();
-  return { light: v('--scheme') === 'light', display: v('--display') || 'sans-serif', face: v('--dial-face'), face2: v('--dial-face2'), ink: v('--dial-ink'), red: v('--dial-red'), trace: v('--trace'), grid: v('--scope-grid'), text: v('--scope-text'), bg: v('--scope-bg'), needle: v('--dial-needle') };
+  return {
+    light: v('--scheme') === 'light', face: v('--dial-face'), face2: v('--dial-face2'), ink: v('--dial-ink'), red: v('--dial-red'), needle: v('--dial-needle'),
+    trace: v('--trace'), grid: v('--scope-grid'), text: v('--scope-text'), bg: v('--scope-bg'), warn: v('--warn'), bad: v('--bad'), accent: v('--accent'),
+  };
 }
 
 function setup(c: HTMLCanvasElement) {
@@ -53,120 +60,148 @@ function setup(c: HTMLCanvasElement) {
   return { g, w: r.width, h: r.height, resized };
 }
 
-const VU_MARKS = [-20, -10, -7, -5, -3, -2, -1, 0, 1, 2, 3];
+// ---------------------------------------------------------------- VU meter
+const VU_MAJOR = [-20, -10, -7, -5, -3, -2, -1, 0, 1, 2, 3];
+const VU_MINOR = [-15, -9, -8, -6, -4, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5];
 /** Needle travel is proportional to voltage, as on a real VU meter. */
-const vuFrac = (db: number) => Math.max(0, Math.min(1.06, Math.pow(10, db / 20) / Math.pow(10, 3 / 20)));
+const vuFrac = (db: number) => Math.max(0, Math.min(1.05, Math.pow(10, db / 20) / Math.pow(10, 3 / 20)));
 
 function drawVu(c: HTMLCanvasElement, t: Theme, db: number, label: string, peak: boolean, ref: number) {
   const { g, w, h } = setup(c);
   g.clearRect(0, 0, w, h);
-  // Face
+  const rr = 5;
+  // Face, with a soft vignette
   const face = g.createLinearGradient(0, 0, 0, h);
   face.addColorStop(0, t.face); face.addColorStop(1, t.face2);
-  g.fillStyle = face; g.beginPath(); g.roundRect(0, 0, w, h, 12); g.fill();
-  const R = Math.min(h * 0.82, w * 0.6), cx = w / 2, cy = Math.min(h * 1.2, R + 40);
-  const A0 = (-128 * Math.PI) / 180, A1 = (-52 * Math.PI) / 180;
-  const ang = (f: number) => A0 + (A1 - A0) * f;
-  g.save();
-  g.beginPath(); g.roundRect(0, 0, w, h, 12); g.clip();
-  // Scale arcs
-  g.lineWidth = 1.5; g.strokeStyle = t.ink;
-  g.beginPath(); g.arc(cx, cy, R, ang(0), ang(vuFrac(0))); g.stroke();
-  g.strokeStyle = t.red; g.lineWidth = 4;
-  g.beginPath(); g.arc(cx, cy, R - 1.5, ang(vuFrac(0)), ang(1)); g.stroke();
-  g.font = `600 ${Math.max(8, h * 0.085)}px 'Instrument Sans Variable', system-ui, sans-serif`;
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (const m of VU_MARKS) {
-    const a = ang(vuFrac(m)), major = m === -20 || m === -10 || m === -5 || m === 0 || m === 3 || m === -3;
-    const r0 = R + (major ? 9 : 5);
-    g.strokeStyle = m > 0 ? t.red : t.ink; g.lineWidth = major ? 1.6 : 1;
-    g.beginPath(); g.moveTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); g.lineTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.stroke();
-    if (major) { g.fillStyle = m > 0 ? t.red : t.ink; g.fillText(String(Math.abs(m)), cx + Math.cos(a) * (R + 19), cy + Math.sin(a) * (R + 19)); }
+  g.fillStyle = face; g.beginPath(); g.roundRect(0, 0, w, h, rr); g.fill();
+  g.save(); g.beginPath(); g.roundRect(0, 0, w, h, rr); g.clip();
+  const vg = g.createRadialGradient(w / 2, h * 0.55, Math.min(w, h) * 0.3, w / 2, h * 0.55, Math.max(w, h) * 0.75);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.13)');
+  g.fillStyle = vg; g.fillRect(0, 0, w, h);
+
+  // Geometry: pivot below the face, a wide shallow arc
+  const SPAN = (43 * Math.PI) / 180;
+  const R = Math.min(h * 0.86, (w * 0.5 - 16) / Math.sin(SPAN)), cx = w / 2, cy = Math.min(h * 1.07, h * 0.3 + R);
+  const ang = (f: number) => -Math.PI / 2 - SPAN + 2 * SPAN * f;
+  const P = (f: number, r: number): [number, number] => [cx + Math.cos(ang(f)) * r, cy + Math.sin(ang(f)) * r];
+  const f0 = vuFrac(0), small = h < 120;
+
+  // Scale: fine black arc up to 0 VU, a red band above it
+  g.lineCap = 'butt';
+  g.strokeStyle = t.ink; g.lineWidth = 1.1;
+  g.beginPath(); g.arc(cx, cy, R, ang(vuFrac(-20)), ang(f0)); g.stroke();
+  g.strokeStyle = t.red; g.lineWidth = 4.5;
+  g.beginPath(); g.arc(cx, cy, R + 1.7, ang(f0), ang(1)); g.stroke();
+  // Percent scale underneath (100 % = 0 VU)
+  g.strokeStyle = t.ink; g.globalAlpha = 0.45; g.lineWidth = 0.8;
+  g.beginPath(); g.arc(cx, cy, R - 9, ang(0), ang(f0)); g.stroke();
+  for (let p = 0; p <= 100; p += 10) {
+    const f = (p / 100) * f0, [x0, y0] = P(f, R - 9), [x1, y1] = P(f, R - (p % 50 === 0 ? 14 : 12));
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
   }
-  // Lamp glow behind the scale, and the legend
-  const lamp = g.createRadialGradient(cx, h * 1.05, 0, cx, h * 1.05, h * 1.1);
-  lamp.addColorStop(0, 'rgba(255,255,255,0.28)'); lamp.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = lamp; g.fillRect(0, 0, w, h);
-  g.fillStyle = t.ink; g.font = `italic 600 ${Math.max(11, h * 0.13)}px ${t.display}`;
-  g.fillText('VU', cx, cy - R * 0.5);
-  g.globalAlpha = 0.35;
-  for (const sx of [9, w - 9]) { g.beginPath(); g.arc(sx, 9, 2.2, 0, Math.PI * 2); g.fill(); }
   g.globalAlpha = 1;
-  g.textAlign = 'left'; g.font = `600 ${Math.max(9, h * 0.085)}px 'Instrument Sans Variable', system-ui, sans-serif`;
+  // Ticks
+  for (const m of VU_MINOR) {
+    const [x0, y0] = P(vuFrac(m), R), [x1, y1] = P(vuFrac(m), R + 4);
+    g.strokeStyle = m > 0 ? t.red : t.ink; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+  }
+  const fs = Math.max(8.5, Math.min(11.5, h * 0.072));
+  g.font = `600 ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const m of VU_MAJOR) {
+    const f = vuFrac(m), [x0, y0] = P(f, R), [x1, y1] = P(f, R + 7);
+    g.strokeStyle = m > 0 ? t.red : t.ink; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+    if (small && (m === -7 || m === -2 || m === 1 || m === 2)) continue;
+    const [tx, ty] = P(f, R + 15);
+    g.fillStyle = m > 0 ? t.red : t.ink; g.fillText(m > 0 ? `+${m}` : String(Math.abs(m)), tx, ty);
+  }
+  if (!small) {
+    g.globalAlpha = 0.5; g.fillStyle = t.ink; g.font = `500 ${Math.max(7.5, fs - 3)}px ${FONT}`;
+    for (const p of [0, 50, 100]) { const [tx, ty] = P((p / 100) * f0, R - 21); g.fillText(String(p), tx, ty); }
+    g.globalAlpha = 1;
+  }
+  // Legends
+  g.fillStyle = t.ink; g.font = `700 ${Math.max(10, h * 0.08)}px ${FONT}`;
+  g.fillText('VU', cx, cy - R * (small ? 0.5 : 0.56));
+  g.textAlign = 'left'; g.font = `700 ${Math.max(9.5, h * 0.07)}px ${FONT}`;
   g.fillText(label, 10, h - 12);
-  g.textAlign = 'center'; g.globalAlpha = 0.6; g.font = `${Math.max(8, h * 0.07)}px 'Instrument Sans Variable', system-ui, sans-serif`;
-  g.fillText(w > 190 ? `0 VU = ${ref} dBFS` : `${ref} dBFS`, cx, h - 12); g.globalAlpha = 1;
+  g.globalAlpha = 0.62; g.font = `500 ${Math.max(8, h * 0.055)}px ${FONT}`;
+  g.fillText(`0 VU = ${ref} dBFS`, 10, 13.5); g.globalAlpha = 1; g.textAlign = 'right';
   // Peak lamp
-  g.beginPath(); g.arc(w - 15, h - 13, 4, 0, Math.PI * 2);
-  g.fillStyle = peak ? t.red : 'rgba(0,0,0,0.14)'; g.fill();
-  if (peak) { g.shadowColor = t.red; g.shadowBlur = 10; g.fill(); g.shadowBlur = 0; }
-  // Needle
+  g.beginPath(); g.arc(w - 13, 13, 3.4, 0, Math.PI * 2);
+  g.fillStyle = peak ? t.red : 'rgba(0,0,0,0.16)';
+  if (peak) { g.shadowColor = t.red; g.shadowBlur = 9; }
+  g.fill(); g.shadowBlur = 0;
+  if (!small) { g.fillStyle = t.ink; g.globalAlpha = 0.5; g.font = `600 7px ${FONT}`; g.fillText('PEAK', w - 20, 13.5); g.globalAlpha = 1; }
+  // Needle and its hub
   const a = ang(vuFrac(db));
-  g.shadowColor = 'rgba(0,0,0,0.35)'; g.shadowBlur = 5; g.shadowOffsetY = 2;
-  g.strokeStyle = t.needle; g.lineWidth = 1.6; g.lineCap = 'round';
-  g.beginPath(); g.moveTo(cx + Math.cos(a) * (R * 0.2), cy + Math.sin(a) * (R * 0.2)); g.lineTo(cx + Math.cos(a) * (R + 6), cy + Math.sin(a) * (R + 6)); g.stroke();
+  g.shadowColor = 'rgba(0,0,0,0.3)'; g.shadowBlur = 4; g.shadowOffsetX = 1.5; g.shadowOffsetY = 2;
+  g.strokeStyle = t.needle; g.lineWidth = 1.25; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * (R + 9), cy + Math.sin(a) * (R + 9)); g.stroke();
+  g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
+  const hub = g.createLinearGradient(0, h - h * 0.2, 0, h);
+  hub.addColorStop(0, '#2c2722'); hub.addColorStop(1, '#0e0c0a');
+  g.fillStyle = hub; g.beginPath(); g.ellipse(cx, h + 2, Math.min(w * 0.11, 30), Math.min(h * 0.12, 24), 0, Math.PI, 0); g.fill();
+  // Glass
+  const gl = g.createLinearGradient(0, 0, 0, h * 0.5);
+  gl.addColorStop(0, 'rgba(255,255,255,0.20)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gl; g.fillRect(0, 0, w, h * 0.5);
   g.restore();
-  // Glass highlight
-  const gl = g.createLinearGradient(0, 0, 0, h * 0.6);
-  gl.addColorStop(0, 'rgba(255,255,255,0.16)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gl; g.beginPath(); g.roundRect(0, 0, w, h * 0.6, 12); g.fill();
+  g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = 1; g.beginPath(); g.roundRect(0.5, 0.5, w - 1, h - 1, rr); g.stroke();
 }
 
+// ---------------------------------------------------------------- segmented bar meters (peak / loudness)
 interface BarRow { label: string; value: number; hold?: number; inner?: number; text: string }
-interface BarScale { lo: number; hi: number; ticks: number[]; red: number; unit: string; mark?: number; markLabel?: string }
+interface BarScale { lo: number; hi: number; ticks: number[]; warn: number; red: number; unit: string; mark?: number; markLabel?: string }
 
-/** Horizontal bar meters drawn on an instrument face (peak / loudness modes). */
 function drawBars(c: HTMLCanvasElement, t: Theme, rows: BarRow[], sc: BarScale) {
   const { g, w, h } = setup(c);
   g.clearRect(0, 0, w, h);
-  const face = g.createLinearGradient(0, 0, 0, h);
-  face.addColorStop(0, t.face); face.addColorStop(1, t.face2);
-  g.fillStyle = face; g.beginPath(); g.roundRect(0, 0, w, h, 12); g.fill();
-  const x0 = 34, x1 = w - 62, top = 14, bottom = h - 22;
+  g.fillStyle = t.bg; g.beginPath(); g.roundRect(0, 0, w, h, 5); g.fill();
+  const x0 = 30, x1 = w - 64, top = 22, bottom = h - 26;
   const X = (db: number) => x0 + Math.max(0, Math.min(1, (db - sc.lo) / (sc.hi - sc.lo))) * (x1 - x0);
-  const rowH = (bottom - top) / rows.length, barH = Math.min(16, rowH * 0.46);
+  const rowH = (bottom - top) / rows.length, barH = Math.min(22, rowH * 0.56), SEG = 4, GAP = 1.5;
+  const zone = (db: number) => (db >= sc.red ? t.bad : db >= sc.warn ? t.warn : t.trace);
   g.textBaseline = 'middle';
-  g.font = `${Math.max(8, Math.min(10, h * 0.075))}px 'Instrument Sans Variable', system-ui, sans-serif`;
-  // Scale
-  g.textAlign = 'center';
-  for (const tk of sc.ticks) {
-    const x = X(tk);
-    g.globalAlpha = 0.28; g.fillStyle = tk >= sc.red ? t.red : t.ink; g.fillRect(x, top - 4, 1, bottom - top + 6); g.globalAlpha = 1;
-    g.fillStyle = tk >= sc.red ? t.red : t.ink; g.fillText(String(tk), x, h - 10);
-  }
-  g.textAlign = 'right'; g.globalAlpha = 0.6; g.fillStyle = t.ink; g.fillText(sc.unit, w - 8, h - 10); g.globalAlpha = 1;
   rows.forEach((r, i) => {
     const cy = top + rowH * (i + 0.5), y = cy - barH / 2;
-    g.fillStyle = t.ink; g.textAlign = 'left'; g.font = `600 ${Math.max(9, h * 0.085)}px 'Instrument Sans Variable', system-ui, sans-serif`;
+    g.fillStyle = t.text; g.textAlign = 'left'; g.font = `700 11px ${FONT}`;
     g.fillText(r.label, 10, cy);
-    g.globalAlpha = 0.14; g.fillStyle = t.ink; g.beginPath(); g.roundRect(x0, y, x1 - x0, barH, 3); g.fill(); g.globalAlpha = 1;
-    const xv = X(r.value), xr = X(sc.red);
-    if (xv > x0) {
-      g.fillStyle = t.ink; g.beginPath(); g.roundRect(x0, y, Math.min(xv, xr) - x0, barH, 3); g.fill();
-      if (xv > xr) { g.fillStyle = t.red; g.fillRect(xr, y, xv - xr, barH); }
+    for (let x = x0; x < x1 - 1; x += SEG + GAP) {
+      const db = sc.lo + ((x - x0) / (x1 - x0)) * (sc.hi - sc.lo), lit = db <= r.value;
+      g.globalAlpha = lit ? 1 : 0.13; g.fillStyle = lit ? zone(db) : t.text;
+      g.fillRect(x, y, SEG, barH);
     }
-    if (r.inner !== undefined && X(r.inner) > x0) { g.globalAlpha = 0.45; g.fillStyle = t.face; g.fillRect(x0 + 1, cy - 1.5, X(r.inner) - x0 - 1, 3); g.globalAlpha = 1; }
-    if (r.hold !== undefined && r.hold > sc.lo) { g.fillStyle = r.hold >= sc.red ? t.red : t.ink; g.fillRect(X(r.hold) - 1, y - 2, 2, barH + 4); }
-    g.fillStyle = t.ink; g.textAlign = 'right'; g.font = `600 ${Math.max(10, h * 0.095)}px 'Instrument Sans Variable', system-ui, sans-serif`;
-    g.fillText(r.text, w - 8, cy);
+    g.globalAlpha = 1;
+    if (r.inner !== undefined && X(r.inner) > x0 + 2) { g.fillStyle = t.bg; g.globalAlpha = 0.55; g.fillRect(x0, cy - 1.5, X(r.inner) - x0, 3); g.globalAlpha = 1; }
+    if (r.hold !== undefined && r.hold > sc.lo) { g.fillStyle = zone(r.hold); g.fillRect(Math.min(x1 - 2, X(r.hold)) - 1, y - 2, 2.5, barH + 4); }
+    g.fillStyle = r.hold !== undefined && r.hold >= sc.red ? t.bad : t.trace; g.textAlign = 'right'; g.font = `600 14px ${FONT}`;
+    g.fillText(r.text, w - 10, cy);
   });
+  // Scale
+  g.font = `500 10px ${FONT}`; g.textAlign = 'center';
+  for (const tk of sc.ticks) {
+    const x = X(tk);
+    g.fillStyle = t.text; g.globalAlpha = 0.5; g.fillRect(x, bottom - 2, 1, 5); g.globalAlpha = 1;
+    g.fillStyle = tk >= sc.red ? t.bad : t.text; g.fillText(String(tk), x, h - 11);
+  }
+  g.textAlign = 'right'; g.fillStyle = t.text; g.fillText(sc.unit, w - 10, h - 11);
   if (sc.mark !== undefined && Number.isFinite(sc.mark)) {
     const x = X(sc.mark);
-    g.fillStyle = t.red; g.fillRect(x - 0.75, top - 6, 1.5, bottom - top + 8);
-    g.font = "600 8px 'Instrument Sans Variable', system-ui, sans-serif"; g.textAlign = 'center'; g.fillText(sc.markLabel ?? '', x, 6);
+    g.fillStyle = t.accent; g.fillRect(x - 0.75, top - 6, 1.5, bottom - top + 6);
+    g.beginPath(); g.moveTo(x - 4, top - 10); g.lineTo(x + 4, top - 10); g.lineTo(x, top - 4); g.closePath(); g.fill();
+    g.font = `600 10px ${FONT}`; g.textAlign = x > w * 0.6 ? 'right' : 'left'; g.fillText(sc.markLabel ?? '', x + (x > w * 0.6 ? -8 : 8), top - 9);
   }
-  const gl = g.createLinearGradient(0, 0, 0, h * 0.6);
-  gl.addColorStop(0, 'rgba(255,255,255,0.14)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = gl; g.beginPath(); g.roundRect(0, 0, w, h * 0.6, 12); g.fill();
 }
 const dbOf = (v: number) => (v > 1e-7 ? 20 * Math.log10(v) : -120);
 const fmt1 = (v: number) => (v < -99 ? '-∞' : v.toFixed(1));
 
+const BANDS = 84;
+
 export function Scopes({ levels }: { levels?: React.ReactNode }) {
-  const root = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLElement>(null);
   const vuL = useRef<HTMLCanvasElement>(null), vuR = useRef<HTMLCanvasElement>(null);
   const gon = useRef<HTMLCanvasElement>(null), spec = useRef<HTMLCanvasElement>(null);
-  const corrBar = useRef<HTMLSpanElement>(null), corrVal = useRef<HTMLSpanElement>(null);
+  const corrPin = useRef<HTMLSpanElement>(null), corrVal = useRef<HTMLSpanElement>(null);
   const bars = useRef<HTMLCanvasElement>(null);
   const [mode, setMode] = useState<MeterMode>(() => { const m = localStorage.getItem('ddp-pocket-meter'); return m === 'peak' || m === 'lufs' ? m : 'vu'; });
   const modeRef = useRef(mode);
@@ -178,7 +213,7 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
     const buf = new Float32Array(N * 2), re = new Float32Array(N), im = new Float32Array(N);
     let vl = 0, vr = 0, corr = 0, gain = 1, peakL = 0, peakR = 0;
     let ppmL = 0, ppmR = 0, holdL = -120, holdR = -120, holdTL = 0, holdTR = 0, rmsL = 0, rmsR = 0;
-    let bands: Float32Array | null = null, hold: Float32Array | null = null;
+    const band = new Float32Array(BANDS).fill(-120), hold = new Float32Array(BANDS).fill(-120);
     let theme = readTheme(root.current!), themeKey = '';
     const refs = [-18, -14, -12, -10, -8, -6];
     let ref = Number(localStorage.getItem('ddp-pocket-vu-ref') ?? -10);
@@ -198,26 +233,24 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
       const sr = engine.sampleRate;
       const recent = Math.min(N, Math.max(256, Math.round(sr * dt)));
 
-      // ---- VU (300 ms ballistics, 0 VU = -18 dBFS sine)
-      let al = 0, ar = 0, pl = 0, pr = 0, slr = 0, sll = 0, srr = 0;
+      // ---- levels
+      let al = 0, ar = 0, pl = 0, pr = 0, slr = 0, sll = 0, srr = 0, sql = 0, sqr = 0;
       if (live) {
         for (let i = N - recent; i < N; i++) {
           const l = buf[2 * i], r = buf[2 * i + 1], a = Math.abs(l), b = Math.abs(r);
-          al += a; ar += b; if (a > pl) pl = a; if (b > pr) pr = b;
+          al += a; ar += b; if (a > pl) pl = a; if (b > pr) pr = b; sql += l * l; sqr += r * r;
         }
         al /= recent; ar /= recent;
         for (let i = N - 2048; i < N; i++) { const l = buf[2 * i], r = buf[2 * i + 1]; slr += l * r; sll += l * l; srr += r * r; }
       }
+      // VU: 300 ms ballistics; 0 VU = `ref` dBFS for a sine
       const k = 1 - Math.exp(-dt / 0.065);
       vl += (al - vl) * k; vr += (ar - vr) * k;
       peakL = pl >= 0.999 ? 0.5 : Math.max(0, peakL - dt); peakR = pr >= 0.999 ? 0.5 : Math.max(0, peakR - dt);
       const toVu = (v: number) => (v > 1e-6 ? 20 * Math.log10((v * Math.PI) / 2) - ref : -60);
-      if (vuL.current) drawVu(vuL.current, theme, toVu(vl), 'L', peakL > 0, ref);
-      if (vuR.current) drawVu(vuR.current, theme, toVu(vr), 'R', peakR > 0, ref);
-
-      // ---- Peak / RMS bars (fast attack, 20 dB/s release, 2 s peak hold)
-      let sql = 0, sqr = 0;
-      if (live) for (let i = N - recent; i < N; i++) { sql += buf[2 * i] * buf[2 * i]; sqr += buf[2 * i + 1] * buf[2 * i + 1]; }
+      if (vuL.current) drawVu(vuL.current, theme, toVu(vl), 'LEFT', peakL > 0, ref);
+      if (vuR.current) drawVu(vuR.current, theme, toVu(vr), 'RIGHT', peakR > 0, ref);
+      // Peak / RMS: fast attack, 20 dB/s release, 2 s hold
       const fall = Math.pow(10, (-20 * dt) / 20);
       ppmL = Math.max(pl, ppmL * fall); ppmR = Math.max(pr, ppmR * fall);
       const kr = 1 - Math.exp(-dt / 0.3);
@@ -229,7 +262,7 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
         drawBars(bars.current, theme, [
           { label: 'L', value: dl, hold: holdL, inner: dbOf(rmsL) + 3, text: fmt1(holdL) },
           { label: 'R', value: dr, hold: holdR, inner: dbOf(rmsR) + 3, text: fmt1(holdR) },
-        ], { lo: -48, hi: 0, ticks: [-42, -36, -30, -24, -18, -12, -6, -3, 0], red: -1, unit: 'dBFS' });
+        ], { lo: -48, hi: 0, ticks: [-42, -36, -30, -24, -18, -12, -6, -3, 0], warn: -6, red: -1, unit: 'dBFS' });
       }
       if (bars.current && modeRef.current === 'lufs') {
         const an = activeMaster(useStore.getState())?.analysis;
@@ -239,93 +272,96 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
         drawBars(bars.current, theme, [
           { label: 'M', value: mo, text: ok ? fmt1(mo) : '—' },
           { label: 'S', value: st, text: ok ? fmt1(st) : '—' },
-        ], { lo: -42, hi: 0, ticks: [-36, -30, -24, -18, -14, -9, -6, -3, 0], red: -6, unit: 'LUFS', mark: integ, markLabel: Number.isFinite(integ) ? `I ${integ.toFixed(1)}` : '' });
+        ], { lo: -42, hi: 0, ticks: [-36, -30, -24, -18, -14, -9, -6, -3, 0], warn: -9, red: -5, unit: 'LUFS', mark: integ, markLabel: Number.isFinite(integ) ? `Album ${integ.toFixed(1)}` : '' });
       }
 
-      // ---- Goniometer (M vertical, S horizontal) with persistence
+      // ---- goniometer (M up, S sideways) with phosphor decay
       if (gon.current) {
         const { g, w, h, resized } = setup(gon.current);
         if (resized) { g.fillStyle = theme.bg; g.fillRect(0, 0, w, h); }
         g.globalCompositeOperation = 'source-over';
-        g.globalAlpha = live ? 0.22 : 0.4; g.fillStyle = theme.bg; g.fillRect(0, 0, w, h); g.globalAlpha = 1;
-        const cx = w / 2, cy = h / 2, rad = Math.min(w, h) / 2 - 6;
+        g.globalAlpha = live ? 0.2 : 0.45; g.fillStyle = theme.bg; g.fillRect(0, 0, w, h); g.globalAlpha = 1;
+        const cx = w / 2, cy = h / 2 + 3, rad = Math.min(w / 2 - 26, h / 2 - 17), d = rad * Math.SQRT1_2;
         g.strokeStyle = theme.grid; g.lineWidth = 1;
-        g.beginPath();
-        g.moveTo(cx - rad, cy); g.lineTo(cx + rad, cy); g.moveTo(cx, cy - rad); g.lineTo(cx, cy + rad);
-        g.moveTo(cx - rad * 0.7, cy - rad * 0.7); g.lineTo(cx + rad * 0.7, cy + rad * 0.7);
-        g.moveTo(cx + rad * 0.7, cy - rad * 0.7); g.lineTo(cx - rad * 0.7, cy + rad * 0.7);
-        g.stroke();
-        g.fillStyle = theme.text; g.font = "9px 'Instrument Sans Variable', system-ui, sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText('L', cx - rad * 0.7 - 6, cy - rad * 0.7 - 5); g.fillText('R', cx + rad * 0.7 + 6, cy - rad * 0.7 - 5);
-        g.fillText('M', cx, 7); g.fillText('S', w - 8, cy);
+        g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.arc(cx, cy, rad / 2, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.moveTo(cx - rad, cy); g.lineTo(cx + rad, cy); g.moveTo(cx, cy - rad); g.lineTo(cx, cy + rad); g.stroke();
+        g.setLineDash([2, 3]);
+        g.beginPath(); g.moveTo(cx - d, cy - d); g.lineTo(cx + d, cy + d); g.moveTo(cx + d, cy - d); g.lineTo(cx - d, cy + d); g.stroke();
+        g.setLineDash([]);
+        g.fillStyle = theme.text; g.font = `600 10px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText('M', cx, cy - rad - 8); g.fillText('L', cx - d - 8, cy - d - 7); g.fillText('R', cx + d + 8, cy - d - 7);
+        g.fillText('+S', cx + rad + 13, cy); g.fillText('−S', cx - rad - 13, cy);
         if (live) {
           const pk = Math.max(pl, pr, 1e-4);
-          gain += (Math.min(40, 0.62 / pk) - gain) * Math.min(1, dt * 2.5);
-          g.globalCompositeOperation = theme.light ? 'source-over' : 'lighter'; g.fillStyle = theme.trace; g.globalAlpha = theme.light ? 0.5 : 0.16;
+          gain += (Math.min(40, 0.7 / pk) - gain) * Math.min(1, dt * 2.5);
+          g.save(); g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2); g.clip();
+          g.globalCompositeOperation = theme.light ? 'source-over' : 'lighter'; g.fillStyle = theme.trace; g.globalAlpha = theme.light ? 0.4 : 0.13;
           const s = rad * gain * Math.SQRT1_2;
           for (let i = N - Math.min(N, recent * 2); i < N; i++) {
             const l = buf[2 * i], r = buf[2 * i + 1];
             g.fillRect(cx + (r - l) * s - 0.5, cy - (l + r) * s - 0.5, 1, 1);
           }
-          g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
+          g.restore(); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over';
         }
       }
       const c0 = sll > 1e-9 && srr > 1e-9 ? slr / Math.sqrt(sll * srr) : 0;
       corr += ((live ? c0 : 0) - corr) * Math.min(1, dt * 6);
-      if (corrBar.current) {
-        const lo = Math.min(50, 50 + corr * 50), wd = Math.abs(corr) * 50;
-        corrBar.current.style.left = `${lo}%`; corrBar.current.style.width = `${wd}%`;
-        corrBar.current.dataset.neg = corr < 0 ? '1' : '';
-      }
-      if (corrVal.current) corrVal.current.textContent = (corr >= 0 ? '+' : '−') + Math.abs(corr).toFixed(2);
+      if (corrPin.current) { corrPin.current.style.left = `${(corr + 1) * 50}%`; corrPin.current.dataset.neg = corr < -0.02 ? '1' : ''; }
+      if (corrVal.current) { corrVal.current.textContent = (corr >= 0 ? '+' : '−') + Math.abs(corr).toFixed(2); corrVal.current.dataset.neg = corr < -0.02 ? '1' : ''; }
 
-      // ---- Spectrum (log frequency, fast attack, slow release, peak hold)
+      // ---- spectrum: 1/8-octave bands, fast attack, slow release, peak hold
       if (spec.current) {
         const { g, w, h } = setup(spec.current);
-        const W = Math.max(8, Math.floor(w));
-        if (!bands || bands.length !== W) { bands = new Float32Array(W).fill(-120); hold = new Float32Array(W).fill(-120); }
-        const F0 = 20, F1 = Math.min(20000, sr / 2), LO = -84, HI = 0;
+        const F0 = 20, F1 = Math.min(20000, sr / 2), LO = -84, HI = 0, padL = 30, padB = 18, padT = 8, pw = w - padL - 8, ph = h - padB - padT;
         if (live) {
           for (let i = 0; i < N; i++) re[i] = 0.5 * (buf[2 * i] + buf[2 * i + 1]) * HANN[i];
           fft(re, im);
         }
-        for (let x = 0; x < W; x++) {
+        for (let b = 0; b < BANDS; b++) {
           let db = -120;
           if (live) {
-            const fa = F0 * Math.pow(F1 / F0, x / W), fb = F0 * Math.pow(F1 / F0, (x + 1) / W);
+            const fa = F0 * Math.pow(F1 / F0, b / BANDS), fb = F0 * Math.pow(F1 / F0, (b + 1) / BANDS);
             const b0 = Math.max(1, Math.floor((fa * N) / sr)), b1 = Math.min(N / 2 - 1, Math.max(b0, Math.ceil((fb * N) / sr)));
             let m = 0;
-            for (let b = b0; b <= b1; b++) { const p = re[b] * re[b] + im[b] * im[b]; if (p > m) m = p; }
-            // Hann window coherent gain 0.5, N/2 scaling; tilt +3 dB/oct so music reads flat-ish.
-            db = 10 * Math.log10(m / ((N / 4) * (N / 4)) + 1e-12) + 3 * Math.log2(Math.max(fa, 20) / 1000);
+            for (let i = b0; i <= b1; i++) { const p = re[i] * re[i] + im[i] * im[i]; if (p > m) m = p; }
+            // Hann coherent gain; +3 dB/octave tilt so that music reads roughly level
+            db = 10 * Math.log10(m / ((N / 4) * (N / 4)) + 1e-12) + 3 * Math.log2(Math.max(Math.sqrt(fa * fb), 20) / 1000);
           }
-          bands[x] = db > bands[x] ? db : Math.max(db, bands[x] - 26 * dt);
-          hold![x] = bands[x] > hold![x] ? bands[x] : hold![x] - 7 * dt;
+          band[b] = db > band[b] ? band[b] + (db - band[b]) * Math.min(1, dt * 30) : Math.max(db, band[b] - 24 * dt);
+          hold[b] = band[b] > hold[b] ? band[b] : hold[b] - 6 * dt;
         }
         g.clearRect(0, 0, w, h);
-        g.fillStyle = theme.bg; g.beginPath(); g.roundRect(0, 0, w, h, 12); g.fill();
-        g.font = "9px 'Instrument Sans Variable', system-ui, sans-serif"; g.textBaseline = 'alphabetic'; g.textAlign = 'center';
-        for (const f of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) {
-          if (f > F1) continue;
-          const x = (Math.log(f / F0) / Math.log(F1 / F0)) * w;
-          g.fillStyle = theme.grid; g.fillRect(x, 0, 1, h - 12);
-          g.fillStyle = theme.text; g.fillText(f >= 1000 ? `${f / 1000}k` : String(f), x, h - 3);
+        g.fillStyle = theme.bg; g.beginPath(); g.roundRect(0, 0, w, h, 5); g.fill();
+        const X = (f: number) => padL + (Math.log(f / F0) / Math.log(F1 / F0)) * pw;
+        const Y = (db: number) => padT + (1 - Math.max(0, Math.min(1, (db - LO) / (HI - LO)))) * ph;
+        g.font = `500 10px ${FONT}`; g.textBaseline = 'middle';
+        for (const db of [0, -24, -48, -72]) {
+          g.fillStyle = theme.grid; g.fillRect(padL, Y(db), pw, 1);
+          g.fillStyle = theme.text; g.textAlign = 'right'; g.fillText(String(db), padL - 6, Y(db) + (db === 0 ? 4 : 0));
         }
-        const Y = (db: number) => (1 - Math.max(0, Math.min(1, (db - LO) / (HI - LO)))) * (h - 14);
-        for (const db of [-60, -36, -12]) { g.fillStyle = theme.grid; g.fillRect(0, Y(db), w, 1); }
-        const sx = w / W;
-        g.beginPath(); g.moveTo(0, h - 14);
-        for (let x = 0; x < W; x++) g.lineTo(x * sx, Y(bands[x]));
-        g.lineTo(w, h - 14); g.closePath();
-        const fill = g.createLinearGradient(0, 0, 0, h);
+        g.textAlign = 'center';
+        for (const f of [20, 30, 40, 50, 60, 70, 80, 90, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 20000]) {
+          if (f > F1) continue;
+          const major = f === 100 || f === 1000 || f === 10000, x = X(f);
+          g.globalAlpha = major ? 1 : 0.45; g.fillStyle = theme.grid; g.fillRect(x, padT, 1, ph); g.globalAlpha = 1;
+          if (major || f === 20 || f === 20000) { g.fillStyle = theme.text; g.fillText(f >= 1000 ? `${f / 1000}k` : String(f), Math.max(padL + 8, Math.min(w - 14, x)), h - 8); }
+        }
+        const pts = (arr: Float32Array) => { const out: [number, number][] = []; for (let b = 0; b < BANDS; b++) out.push([padL + ((b + 0.5) / BANDS) * pw, Y(arr[b])]); return out; };
+        const curve = (p: [number, number][]) => {
+          g.moveTo(padL, p[0][1]);
+          for (let i = 0; i < p.length - 1; i++) { const mx = (p[i][0] + p[i + 1][0]) / 2, my = (p[i][1] + p[i + 1][1]) / 2; g.quadraticCurveTo(p[i][0], p[i][1], mx, my); }
+          g.lineTo(padL + pw, p[p.length - 1][1]);
+        };
+        g.save(); g.beginPath(); g.rect(padL, padT, pw, ph); g.clip();
+        const p = pts(band);
+        g.beginPath(); curve(p); g.lineTo(padL + pw, padT + ph); g.lineTo(padL, padT + ph); g.closePath();
+        const fill = g.createLinearGradient(0, padT, 0, padT + ph);
         fill.addColorStop(0, theme.trace); fill.addColorStop(1, 'rgba(0,0,0,0)');
-        g.globalAlpha = 0.5; g.fillStyle = fill; g.fill(); g.globalAlpha = 1;
-        g.beginPath();
-        for (let x = 0; x < W; x++) { if (x === 0) g.moveTo(0, Y(bands[0])); else g.lineTo(x * sx, Y(bands[x])); }
-        g.strokeStyle = theme.trace; g.lineWidth = 1.4; g.stroke();
-        g.beginPath();
-        for (let x = 0; x < W; x++) { if (x === 0) g.moveTo(0, Y(hold![0])); else g.lineTo(x * sx, Y(hold![x])); }
-        g.globalAlpha = 0.4; g.lineWidth = 1; g.stroke(); g.globalAlpha = 1;
+        g.globalAlpha = theme.light ? 0.22 : 0.3; g.fillStyle = fill; g.fill(); g.globalAlpha = 1;
+        g.beginPath(); curve(p); g.strokeStyle = theme.trace; g.lineWidth = 1.5; g.lineJoin = 'round'; g.stroke();
+        g.beginPath(); curve(pts(hold)); g.globalAlpha = 0.45; g.lineWidth = 1; g.stroke(); g.globalAlpha = 1;
+        g.restore();
       }
     };
     raf = requestAnimationFrame(frame);
@@ -334,28 +370,33 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
 
   return (
     <section ref={root} className="rack" aria-label="Live instruments">
-      <div className="rk-mod rk-meter">
-        <header><span className="rk-label">Level</span>
-          <div className="meter-switch" role="group" aria-label="Meter type">
-            {MODES.map((m) => <button key={m.id} className={mode === m.id ? 'on' : ''} title={m.title} onClick={() => pick(m.id)}>{m.label}</button>)}
+      <div className="rk-row">
+        <div className="rk-mod rk-meter">
+          <header><span className="rk-label">Level</span>
+            <div className="meter-switch" role="group" aria-label="Meter type">
+              {MODES.map((m) => <button key={m.id} className={mode === m.id ? 'on' : ''} title={m.title} onClick={() => pick(m.id)}>{m.label}</button>)}
+            </div>
+          </header>
+          <div className={'vu-faces' + (mode === 'vu' ? '' : ' single')} title={mode === 'vu' ? 'Click to change the reference level' : undefined}>
+            {mode === 'vu'
+              ? <><canvas ref={vuL} aria-label="VU meter, left channel" /><canvas ref={vuR} aria-label="VU meter, right channel" /></>
+              : <canvas ref={bars} aria-label={mode === 'peak' ? 'Peak and RMS meters' : 'Loudness meters'} />}
           </div>
-        </header>
-        <div className={'vu-faces' + (mode === 'vu' ? '' : ' single')} title={mode === 'vu' ? 'Click to change the reference level' : undefined}>
-          {mode === 'vu'
-            ? <><canvas ref={vuL} aria-label="VU meter, left channel" /><canvas ref={vuR} aria-label="VU meter, right channel" /></>
-            : <canvas ref={bars} aria-label={mode === 'peak' ? 'Peak and RMS meters' : 'Loudness meters'} />}
+        </div>
+        <div className="rk-mod rk-phase" title="Stereo image. Near +1: mono compatible. Around 0: very wide. Below 0 for long: phase problem.">
+          <header><span className="rk-label">Phase</span><span ref={corrVal} className="c-val">+0.00</span></header>
+          <div className="rk-screen"><canvas ref={gon} aria-label="Goniometer (stereo phase scope)" /></div>
+          <div className="corr2">
+            <span className="c-track"><span ref={corrPin} className="c-pin" /></span>
+            <span className="c-scale"><i>−1</i><i>0</i><i>+1</i></span>
+          </div>
+        </div>
+        <div className="rk-mod rk-spectrum">
+          <header><span className="rk-label">Spectrum</span><span className="rk-note">dB · Hz</span></header>
+          <div className="rk-screen"><canvas ref={spec} aria-label="Spectrum analyser" /></div>
         </div>
       </div>
-      <div className="rk-mod rk-phase" title="Stereo image. Near +1: mono compatible. Around 0: very wide. Below 0 for long: phase problem.">
-        <header><span className="rk-label">Phase</span><span ref={corrVal} className="c-val mono">+0.00</span></header>
-        <div className="rk-screen"><canvas ref={gon} aria-label="Goniometer (stereo phase scope)" /></div>
-        <div className="corr"><span className="c-l mono">−1</span><span className="c-track"><span ref={corrBar} className="c-bar" /><i /></span><span className="c-l mono">+1</span></div>
-      </div>
-      <div className="rk-mod rk-spectrum">
-        <header><span className="rk-label">Spectrum</span><span className="rk-note">20 Hz – 20 kHz</span></header>
-        <div className="rk-screen"><canvas ref={spec} aria-label="Spectrum analyser" /></div>
-      </div>
-      <div className="rk-mod rk-numbers">{levels}</div>
+      <div className="rk-strip">{levels}</div>
     </section>
   );
 }

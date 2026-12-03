@@ -34,7 +34,7 @@ const audit = () => {
   await p.locator('input[type=password]').nth(0).fill('studio-pass-123'); await p.locator('input[type=password]').nth(1).fill('studio-pass-123');
   await p.getByRole('button', { name: 'Create access' }).click(); await p.waitForSelector('.dash');
   await p.locator('input[type=file]').first().setInputFiles(S + '/fx/demo-ddp.zip');
-  await p.waitForSelector('.readout.hero', { timeout: 60000 });
+  await p.waitForSelector('.nums', { timeout: 60000 });
   await p.getByRole('button', { name: 'Share', exact: true }).click();
   await p.getByRole('button', { name: 'Upload and create link' }).click();
   await p.waitForSelector('.linkbox input', { timeout: 120000 });

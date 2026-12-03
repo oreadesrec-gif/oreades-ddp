@@ -172,3 +172,45 @@ export function TrackMeasures({ master }: { master: Master }) {
     </div>
   );
 }
+
+/** The numbers under the instruments: one line of read-outs. */
+export function RackNumbers({ master }: { master: Master }) {
+  const metering = useStore((s) => s.metering);
+  const scope = useStore((s) => s.meterScope);
+  const trackIndex = useStore((s) => s.trackIndex);
+  const a = master.analysis;
+  const t = master.tracks[trackIndex] ?? master.tracks[0];
+  const multi = master.tracks.length > 1;
+  const [start, end] = scope === 'track' && multi ? [t.index1, t.end] : [0, master.source.frames];
+  const m = useMemo(() => (a ? measure(a, start, end) : null), [a, start, end]);
+  const ok = metering && !!a?.loudness && !!m;
+  const cell = (label: string, value: string, unit: string, cls = '', hint?: string) => (
+    <div className={'num ' + cls} title={hint}><span className="n-label">{label}</span><span className="n-value">{value}<i>{unit}</i></span></div>
+  );
+  return (
+    <>
+      <div className="num-ctl">
+        <label className="switch"><input type="checkbox" checked={metering} onChange={(e) => actions.setMetering(e.target.checked)} /><span className="sw" /><span>Loudness</span></label>
+        {metering && multi && (
+          <div className="seg small" role="group" aria-label="Measurement scope">
+            <button className={scope === 'album' ? 'on' : ''} onClick={() => actions.setMeterScope('album')}>Album</button>
+            <button className={scope === 'track' ? 'on' : ''} onClick={() => actions.setMeterScope('track')}>Track {t.number}</button>
+          </div>
+        )}
+      </div>
+      {!metering ? <p className="num-msg">Loudness measurement is off.</p>
+        : !ok ? <p className="num-msg">{master.analysisError ? 'Analysis failed.' : `Measuring… ${Math.round((master.analysisProgress ?? 0) * 100)}%`}</p>
+        : (
+          <div className="nums">
+            {cell('Integrated', fmtDb(m!.integrated), 'LUFS', 'lead', 'Programme loudness (ITU-R BS.1770-4, gated)')}
+            {cell('Range', m!.lra.toFixed(1), 'LU', '', 'Loudness range (EBU Tech 3342)')}
+            {cell('True peak', fmtDb(m!.truePeak, 1), 'dBTP', m!.truePeak > 0 ? 'bad' : '', 'Highest inter-sample peak')}
+            {cell('Sample peak', fmtDb(m!.samplePeak, 1), 'dBFS')}
+            {cell('Max momentary', fmtDb(m!.maxMomentary), 'LUFS', '', '400 ms window')}
+            {cell('Max short-term', fmtDb(m!.maxShortTerm), 'LUFS', '', '3 s window')}
+            {cell('PLR', Number.isFinite(m!.integrated) ? (m!.truePeak - m!.integrated).toFixed(1) : '—', 'LU', '', 'Peak-to-loudness ratio')}
+          </div>
+        )}
+    </>
+  );
+}
