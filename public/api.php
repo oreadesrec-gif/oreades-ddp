@@ -233,12 +233,39 @@ switch ($a) {
         put_json($dir . '/meta.json', $m);
         ok();
 
+    case 'resolve': // the studio ticks a timeline comment as dealt with (or not)
+        post(); auth($config);
+        $b = body();
+        $dir = master_dir($MASTERS, (string)($b['m'] ?? ''));
+        $m = get_json($dir . '/meta.json');
+        if (!$m) fail(404, 'This album no longer exists.');
+        $at = (int)($b['at'] ?? 0); $i = (int)($b['i'] ?? -1); $found = false;
+        foreach (($m['feedback'] ?? []) as $k => $f) {
+            if ((int)$f['at'] !== $at || !isset($f['notes'][$i])) continue;
+            $m['feedback'][$k]['notes'][$i]['done'] = !empty($b['done']) ? time() : 0;
+            $found = true; break;
+        }
+        if (!$found) fail(404, 'This comment no longer exists.');
+        put_json($dir . '/meta.json', $m);
+        ok();
+
     case 'info': // public: reached through the share link
     case 'file':
         $dir = master_dir($MASTERS, (string)($_GET['m'] ?? ''));
         $m = get_json($dir . '/meta.json');
         if (!$m || empty($m['complete'])) fail(404, 'This link is no longer available.');
-        if ($a === 'info') ok(['master' => public_meta($m), 'versions' => array_map(fn($v) => ['id' => $v['id'], 'version' => (int)($v['version'] ?? 1), 'created' => $v['created']], versions($MASTERS, $m['group'] ?? $m['id']))]);
+        if ($a === 'info') {
+            $all = versions($MASTERS, $m['group'] ?? $m['id']);
+            // Comments left on the timeline, for every version: the people holding the link see what was asked and what the studio has dealt with.
+            $history = [];
+            foreach ($all as $v) foreach (($v['feedback'] ?? []) as $f) {
+                if (empty($f['notes'])) continue;
+                $history[] = ['id' => $v['id'], 'version' => (int)($v['version'] ?? 1), 'name' => $f['name'], 'at' => $f['at'], 'status' => $f['status'],
+                              'notes' => array_map(fn($n) => ['t' => $n['t'], 'text' => $n['text'], 'done' => (int)($n['done'] ?? 0)], $f['notes'])];
+            }
+            ok(['master' => public_meta($m), 'history' => $history,
+                'versions' => array_map(fn($v) => ['id' => $v['id'], 'version' => (int)($v['version'] ?? 1), 'created' => $v['created']], $all)]);
+        }
         $part = (string)($_GET['part'] ?? '');
         $path = $dir . '/' . ($part === 'manifest' ? 'manifest' : ($part === 'cover' ? 'cover' : 'blob'));
         if (!is_file($path)) fail(404, 'Not available.');

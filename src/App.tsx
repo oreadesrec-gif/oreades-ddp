@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { actions, activeMaster, LOOKS, useStore } from './state/store';
 import { Scopes } from './ui/Scopes';
 import { Disc } from './ui/Disc';
@@ -16,7 +16,7 @@ import { AbPanel } from './ui/AbPanel';
 import { InfoPanel } from './ui/InfoPanel';
 import { Icon } from './ui/Icon';
 import { canPickFolder, named } from './ui/files';
-import { useCover } from './ui/hooks';
+import { useCover, useMedia } from './ui/hooks';
 
 
 /** Read dropped items, descending into folders. */
@@ -63,6 +63,35 @@ export function App() {
   const versions = useStore((s) => (activeShare ? s.versions[activeShare] : undefined)) ?? [];
   const cover = useCover(shareInfo);
   const coverRef = useRef<HTMLInputElement>(null);
+  // Studio panels under the track list: one row of tabs, closed until asked for.
+  const [tab, setTab] = useState<'levels' | 'qc' | 'ab' | 'info' | null>(null);
+  const [help, setHelp] = useState(false);
+  // On phones the pinned timeline folds down to its overview strip once the page scrolls past it.
+  const phone = useMedia('(max-width: 860px)');
+  const commentMode = useStore((s) => s.commentMode);
+  const tlRef = useRef<HTMLElement>(null), sentinelRef = useRef<HTMLElement>(null), spacerRef = useRef<HTMLDivElement>(null), tlFull = useRef(0);
+  const [stuck, setStuck] = useState(false), [tlOpen, setTlOpen] = useState(false);
+  const masterId = master?.id;
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || !phone) { setStuck(false); return; }
+    // Measured on scroll rather than observed: a jump straight past the timeline must count too.
+    let raf = 0;
+    const check = () => { raf = 0; setStuck(el.getBoundingClientRect().top < 0); };
+    const on = () => { if (!raf) raf = requestAnimationFrame(check); };
+    check();
+    window.addEventListener('scroll', on, { passive: true }); window.addEventListener('resize', on);
+    return () => { window.removeEventListener('scroll', on); window.removeEventListener('resize', on); if (raf) cancelAnimationFrame(raf); };
+  }, [phone, masterId]);
+  useEffect(() => { if (!stuck) setTlOpen(false); }, [stuck]);
+  const mini = phone && stuck && !tlOpen && !commentMode;
+  // Folding must not move the page: the room the timeline gives up is kept by a spacer right below it.
+  useLayoutEffect(() => {
+    const el = tlRef.current, sp = spacerRef.current;
+    if (!el || !sp) return;
+    if (!mini) { sp.style.height = '0px'; tlFull.current = el.offsetHeight; }
+    else sp.style.height = Math.max(0, tlFull.current - el.offsetHeight) + 'px';
+  });
   const isOffline = !!activeShare && saved.some((m) => m.id === activeShare);
   const [savingOffline, setSavingOffline] = useState(false);
   const toggleOffline = async () => {
@@ -100,6 +129,8 @@ export function App() {
       else if (e.key === 'ArrowUp' || e.key === 'PageUp') { e.preventDefault(); actions.prev(); }
       else if (e.key === 'Home') actions.seek(0);
       else if (e.key.toLowerCase() === 'b') actions.toggleSide();
+      else if (e.key === '?') setHelp((h) => !h);
+      else if (e.key === 'Escape') setHelp(false);
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -175,6 +206,7 @@ export function App() {
           </div>
         )}
         <span className="grow" />
+        {master && <button className="btn ghost hide-s" onClick={() => setHelp(true)} title="Keyboard shortcuts and gestures (?)" aria-label="Keyboard shortcuts and gestures"><Icon name="question" size={16} /></button>}
         <button className="btn ghost" onClick={nextLook} title="Change the look of the app" aria-label={`Look: ${look}. Click to change.`}><span className="look-dot" style={{ background: LOOKS.find((l) => l.id === look)!.swatch }} /></button>
         {artist ? (
           <>
@@ -268,14 +300,18 @@ export function App() {
             </section>
 
             <div className="work">
-              <section className="strip w-timeline"><Waveform master={master} /></section>
+              <i ref={sentinelRef} className="tl-sentinel" aria-hidden="true" />
+              <section ref={tlRef} className={'strip w-timeline' + (mini ? ' mini' : '')}>
+                <Waveform master={master} fold={phone ? { mini, stuck, set: (m) => setTlOpen(!m) } : undefined} />
+              </section>
+              <div ref={spacerRef} className="tl-spacer" aria-hidden="true" />
               <div className="cols">
                 <Scopes levels={<RackNumbers master={master} />} />
                 <div className="notes w-main">
                   <section className="tracklist">
                     <header className="sec"><h2>Tracks</h2><span className="fine">Tap a title to play it</span></header>
                     <TrackList master={master} />
-                    {master.kind === 'ddp' && <p className="fine foot">“Starts at” is the position on the disc, in minutes:seconds:frames (75 frames per second).</p>}
+                    {master.kind === 'ddp' && !artist && <p className="fine foot">“Starts at” is the position on the disc, in minutes:seconds:frames (75 frames per second).</p>}
                   </section>
                   <div className="side">
                     {!artist && activeShare && (
@@ -284,29 +320,22 @@ export function App() {
                         <ReviewPanel master={master} />
                       </section>
                     )}
-                    {!artist && master.tracks.length > 1 && (
-                      <details className="fold">
-                        <summary><h2>Levels, track by track</h2><Icon name="chevron" size={16} /></summary>
-                        <TrackMeasures master={master} />
-                      </details>
-                    )}
                     {!artist && (
-                      <details className="fold">
-                        <summary><h2>Quality control</h2><Icon name="chevron" size={16} /></summary>
-                        <QcPanel master={master} />
-                      </details>
-                    )}
-                    {!artist && (
-                      <details className="fold">
-                        <summary><h2>A/B compare</h2><Icon name="chevron" size={16} /></summary>
-                        <AbPanel master={master} onOpen={artist ? undefined : open} />
-                      </details>
-                    )}
-                    {!artist && (
-                      <details className="fold">
-                        <summary><h2>Technical details</h2><Icon name="chevron" size={16} /></summary>
-                        <InfoPanel master={master} />
-                      </details>
+                      <section className="tabs2">
+                        <div className="tabs2-row" role="tablist" aria-label="Studio tools">
+                          {([['levels', 'Levels per track', master.tracks.length > 1], ['qc', 'Quality control', true], ['ab', 'A/B compare', true], ['info', 'Technical details', true]] as const).filter((t) => t[2]).map(([id, label]) => (
+                            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(tab === id ? null : id)}>{label}</button>
+                          ))}
+                        </div>
+                        {tab && (
+                          <div className="tabs2-panel" role="tabpanel">
+                            {tab === 'levels' && <TrackMeasures master={master} />}
+                            {tab === 'qc' && <QcPanel master={master} />}
+                            {tab === 'ab' && <AbPanel master={master} onOpen={open} />}
+                            {tab === 'info' && <InfoPanel master={master} />}
+                          </div>
+                        )}
+                      </section>
                     )}
                   </div>
                 </div>
@@ -325,6 +354,34 @@ export function App() {
         </aside>
       )}
       {producerOpen && <ProducerSheet onClose={() => setProducerOpen(false)} />}
+      {help && (
+        <div className="modal" role="dialog" aria-modal="true" aria-label="Shortcuts" onClick={(e) => e.target === e.currentTarget && setHelp(false)}>
+          <div className="sheet">
+            <header><Icon name="question" /><h3>Shortcuts</h3><button className="icon-btn" onClick={() => setHelp(false)} aria-label="Close"><Icon name="close" /></button></header>
+            <div className="sheet-body">
+              <h5>Keyboard</h5>
+              <dl className="keys">
+                <div><dt><kbd>Space</kbd></dt><dd>Play or pause</dd></div>
+                <div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Back or forward 5 seconds (30 with <kbd>Shift</kbd>)</dd></div>
+                <div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Previous or next track</dd></div>
+                <div><dt><kbd>Home</kbd></dt><dd>Back to the start</dd></div>
+                <div><dt><kbd>+</kbd> <kbd>−</kbd></dt><dd>Zoom the timeline in or out</dd></div>
+                <div><dt><kbd>0</kbd></dt><dd>Show the whole album</dd></div>
+                {!artist && <div><dt><kbd>B</kbd></dt><dd>Switch between A and B when comparing</dd></div>}
+                <div><dt><kbd>?</kbd></dt><dd>Show or hide this list</dd></div>
+              </dl>
+              <h5>On the timeline</h5>
+              <dl className="keys">
+                <div><dt>Click</dt><dd>Move the playhead there</dd></div>
+                <div><dt>Click a track number</dt><dd>Play that track from its start</dd></div>
+                <div><dt>Drag</dt><dd>Scroll through the album</dd></div>
+                <div><dt><kbd>Ctrl</kbd> + wheel, or pinch</dt><dd>Zoom in or out</dd></div>
+                <div><dt><kbd>Shift</kbd> + wheel</dt><dd>Scroll sideways</dd></div>
+              </dl>
+            </div>
+          </div>
+        </div>
+      )}
       {busy && (
         <div className="busy" role="status">
           <div className="busy-card">

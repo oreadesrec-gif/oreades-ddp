@@ -1373,3 +1373,79 @@ body { font-size: 15px; }
 @media (max-width: 899px) { .wave-bar { overflow-x: auto; scrollbar-width: none; } .wave-bar::-webkit-scrollbar { display: none; } .wave-bar > * { flex: none; } .wave-bar > .grow { flex: 1 0 0; } }
 .wave-bar .wave-tools button { white-space: nowrap; }
 @media (max-width: 360px) { .wave-bar { gap: 5px; padding-left: 6px; } .wave-bar .wave-tools button { min-width: 27px; } .wave-bar .wave-tools button.txt { padding: 0 6px; font-size: 11.5px; } .wave-comment { padding: 0 8px; } }
+
+/* ===================================================================== */
+/* Timeline as an editor: level ruler, track headers, comments, folding   */
+/* ===================================================================== */
+:root, [data-theme='ink'] { --tl-alt: rgba(255,255,255,.03); --tl-gut: #24252a; --tl-hatch: rgba(255,255,255,.11); }
+[data-theme='paper'] { --tl-alt: rgba(0,0,0,.035); --tl-gut: #e9e6de; --tl-hatch: rgba(0,0,0,.15); }
+.wave-foot { display: flex; align-items: stretch; }
+.wave-foot .wave-overview { flex: 1 1 0; min-width: 0; width: auto; }
+/* Vertical scale menu */
+.wave-scale { position: relative; padding: 2px; }
+.wave-scale select { appearance: none; -webkit-appearance: none; width: auto; min-height: 0; height: 28px; padding: 0 24px 0 10px; border: 0; border-radius: 3px; background: transparent; color: var(--muted); font: 600 12px var(--sans); letter-spacing: .04em; cursor: pointer; }
+.wave-scale select:hover { color: var(--text); background: var(--t10); }
+.wave-scale.on select { background: var(--sel); color: var(--sel-ink); }
+.wave-scale::after { content: ''; position: absolute; right: 11px; top: 50%; width: 5px; height: 5px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-75%) rotate(45deg); pointer-events: none; }
+.wave-scale.on::after { border-color: var(--sel-ink); }
+.wave-scale select option { background: var(--surface); color: var(--text); }
+@media (max-width: 899px) { .wave-scale select { font-size: 16px; letter-spacing: 0; padding: 0 20px 0 8px; } .wave-scale::after { right: 8px; } }
+/* Comment pins: a draft, one the studio has received, one from the version before, one dealt with */
+.wave-pin.k-sent { background: var(--surface); color: var(--accent); box-shadow: inset 0 0 0 2px var(--accent), 0 2px 8px rgba(0,0,0,.4); }
+.wave-pin.k-earlier { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 2px var(--muted), 0 2px 8px rgba(0,0,0,.35); }
+.wave-pin.k-earlier::before { background: var(--muted); }
+.wave-pin.done { background: var(--good); color: #0e1a13; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+.wave-pin.done::before { background: var(--good); }
+[data-theme='paper'] .wave-pin.done { color: #fff; }
+.wave-pin[aria-expanded='true'] { outline: 2px solid var(--text); outline-offset: 2px; }
+.pin-card { width: 300px; gap: 8px; }
+.pin-card header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pin-card header .icon-btn { width: 28px; height: 28px; margin: -6px -6px -6px 0; }
+.pin-text { font-size: 14.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); max-height: 32vh; overflow: auto; }
+.pin-card form { display: flex; flex-direction: column; gap: 8px; }
+.pin-card .row { flex-wrap: wrap; gap: 6px; }
+.pin-done { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+.pin-done input { width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.pin-done i { font-style: normal; font-weight: 400; }
+@media (max-width: 860px) { .wave-note { bottom: calc(190px + env(safe-area-inset-bottom)) !important; } .pin-card { width: auto; } }
+/* Folded timeline on phones: the overview strip and a button to bring it back */
+.tl-sentinel { display: block; height: 1px; margin-bottom: -1px; pointer-events: none; }
+.wave-unfold { display: flex; align-items: center; gap: 4px; padding: 0 12px 0 8px; font: 600 12.5px var(--sans); color: var(--text); background: var(--tl-gut); border-left: 1px solid var(--edge); white-space: nowrap; }
+.wave-bar .wave-fold { width: 30px; height: 30px; flex: none; }
+.wave-fold svg { transform: rotate(180deg); }
+.wave.is-mini .wave-bar, .wave.is-mini .wave-main { display: none; }
+.wave.is-mini .wave-foot .wave-overview { display: block; height: 44px; border-top: 0; }
+/* Studio tools under the track list: one row of tabs */
+.tabs2 { border-top: 1px solid var(--edge); padding-top: 14px; }
+.tabs2-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs2-row button { height: 36px; padding: 0 14px; border: 1px solid var(--edge); border-radius: 4px; font: 600 13px var(--sans); color: var(--muted); background: transparent; }
+.tabs2-row button:hover { color: var(--text); background: var(--t7); }
+.tabs2-row button.on { background: var(--sel); color: var(--sel-ink); border-color: transparent; }
+.tabs2-panel { padding-top: 8px; }
+.tabs2-panel .panel-body { padding: 8px 0 16px; }
+/* Shortcuts */
+.keys { display: flex; flex-direction: column; margin: 0 0 16px; }
+.keys > div { display: grid; grid-template-columns: minmax(120px, 200px) minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.keys dt { font-size: 13.5px; color: var(--text); } .keys dd { margin: 0; font-size: 13.5px; color: var(--muted); }
+kbd { display: inline-block; min-width: 24px; padding: 2px 7px; border: 1px solid var(--edge); border-bottom-width: 2px; border-radius: 4px; font: 600 12px var(--sans); text-align: center; color: var(--text); background: var(--t7); }
+/* Track list: on narrow layouts the codes share one line */
+.ln-meta { display: contents; }
+@container (max-width: 600px) {
+  .ln-meta { display: flex; flex-wrap: wrap; gap: 4px 18px; grid-column: 2 / -1; }
+  .ln-meta .ln-f { display: inline-flex; gap: 7px; grid-column: auto; }
+  .ln-meta .ln-f::before { width: auto; }
+}
+.wave-bar .wave-scale { position: relative; right: auto; bottom: auto; }
+/* Comment lists: edit in place, done marks */
+.tn-tools { display: inline-flex; gap: 2px; }
+.tn-edit { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tn-edit textarea { min-height: 54px; }
+.tn-from { font-style: normal; color: var(--muted); }
+.tn-done { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.tn-done input { width: 17px; height: 17px; accent-color: currentColor; }
+.tnotes li.is-done .tn-text { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
+.tnotes .badge { align-self: start; }
+/* Approval sheet (paper): secondary text and comment times dark enough to read */
+.slip { --faint: #5a5448; }
+.slip .tn-time { color: #9a3922; }
+.wave-side { left: 52px; }

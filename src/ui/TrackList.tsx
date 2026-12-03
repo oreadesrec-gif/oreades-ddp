@@ -6,6 +6,8 @@ import { useRaf } from './hooks';
 
 export function TrackList({ master }: { master: Master }) {
   const trackIndex = useStore((s) => s.trackIndex);
+  // The studio reads CD positions to the frame; an artist reads plain minutes and seconds.
+  const frames = useStore((s) => !s.artist) && master.kind === 'ddp';
   const playing = useStore((s) => s.playing);
   const sr = master.source.sampleRate;
   const bar = useRef<HTMLDivElement>(null);
@@ -25,8 +27,7 @@ export function TrackList({ master }: { master: Master }) {
       <li className="ln-head" aria-hidden="true">
         <span>No.</span><span>Title</span>
         {anyIsrc && <span>ISRC</span>}
-        {ddp && <span title="Position of the track on the disc (INDEX 01), in minutes:seconds:frames">Starts at</span>}
-        {fileAlbum && <span title="Position of the track in the album">Starts at</span>}
+        {(ddp || fileAlbum) && <span title={frames ? 'Position of the track on the disc (INDEX 01), in minutes:seconds:frames' : 'Where the track starts in the album, in minutes:seconds'}>Starts at</span>}
         <span className="r">Length</span>
       </li>
       {master.tracks.map((t, i) => {
@@ -38,9 +39,10 @@ export function TrackList({ master }: { master: Master }) {
             <span className="ln-num">{active ? <span className="eq" aria-label="Current track"><i /><i /><i /></span> : String(t.number).padStart(2, '0')}</span>
             <span className="ln-title">{t.title || (ddp ? `Track ${t.number}` : master.name)}{artist && <i> — {artist}</i>}{t.preEmphasis && <em className="warn"> pre-emphasis</em>}
               {i === 0 && t.pregapFrames > 0 && <small className="ln-note">after the {pause(t.pregapFrames)} pause that opens the disc</small>}</span>
-            {anyIsrc && <span className="ln-f mono" data-label="ISRC">{t.isrc ? isrcPretty(t.isrc) : <i className="none">missing</i>}</span>}
-            {ddp && <span className="ln-f mono" data-label="Starts at">{msf(t.index1 + abs, sr)}</span>}
-            {fileAlbum && <span className="ln-f mono" data-label="Starts at">{clock(t.index1 / sr)}</span>}
+            <span className="ln-meta">
+              {anyIsrc && <span className="ln-f mono" data-label="ISRC">{t.isrc ? isrcPretty(t.isrc) : <i className="none">missing</i>}</span>}
+              {(ddp || fileAlbum) && <span className="ln-f mono" data-label="Starts at">{frames ? msf(t.index1 + abs, sr) : clock(t.index1 / sr)}</span>}
+            </span>
             <span className="ln-dur mono" data-label="Length">{clock(trackLength(master.tracks, i) / sr)}</span>
             {active && <span className="t-bar"><span ref={bar} /></span>}
           </li>

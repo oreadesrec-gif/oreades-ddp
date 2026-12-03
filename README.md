@@ -8,11 +8,14 @@ One codebase, installable as an offline app (PWA) on iPhone, iPad, Android, Wind
 - **DDP playback** — DDP 2.00 filesets from a folder or a ZIP archive (DDPID, DDPMS, PQ descriptor, CD-Text, MD5 checksums).
   The image is played as one continuous PCM timeline, so playback is gapless and pauses (INDEX 00) are reproduced exactly;
   tracks are PQ markers on that timeline. ISRC, UPC/EAN, CD-Text and index points are shown.
-- **Waveform** — stereo, zoomable down to single samples, tap to seek, drag to scroll, pinch / wheel to zoom.
+- **Timeline** — an editor-style stereo waveform: time ruler with minor ticks, one clip per track with a header that plays
+  the track when clicked, hatched pauses, a level ruler in dB with a choice of vertical scale (linear ×1 to ×8, or decibels),
+  the peak envelope with the loudness body inside it, and the reconstructed (band-limited) curve with the samples as dots
+  when zoomed all the way in. Tap to seek, drag to scroll, pinch / Ctrl + wheel to zoom. The pointer shows time and peak level.
 - **Metering** — integrated, momentary and short-term loudness (ITU-R BS.1770-4 / EBU R128), loudness range (EBU Tech 3342),
   true peak (oversampled) and sample peak, per track or for the whole album. Can be switched off.
-- **Live instruments** — VU meters (300 ms ballistics, selectable reference), goniometer with phase correlation, and a
-  spectrum analyser, all driven by the audio actually playing. Three looks: Studio, Phosphor, Signal.
+- **Live instruments** — vertical peak (L/R, with hold, maximum and over lamps) and loudness (momentary / short-term) bargraphs,
+  goniometer with phase correlation, and a spectrum analyser, all driven by the audio actually playing. Dark and light looks.
 - **Master QC** (producer only) — CD Audio / DDP, EBU R128, ATSC A/85 and streaming profiles, plus custom profiles (import / export as JSON).
   Results are split into mandatory requirements, recommendations and criteria that cannot be verified. PDF report export.
 - **Albums from audio files** — select several WAV, BWF, AIFF or FLAC files of the same format (for example
@@ -33,6 +36,15 @@ npm run build      # production build in dist/
 npx vite-node scripts/make-demo.ts out/   # write a synthetic test DDP (folder + ZIP)
 ```
 
+Two browser checks (Playwright) run against a build, using that synthetic DDP (`out/demo-ddp.zip`, or `DDP_FIXTURE=<zip>`):
+
+```bash
+npx vite preview --port 4173 &                 # static preview
+node scripts/layout-check.cjs                  # six screen sizes: nothing overflows, panels fit under the timeline
+(cd dist && php -S 127.0.0.1:4180) &           # with the PHP server, on an empty dist/data
+node scripts/contrast-audit.cjs                # every visible text: contrast of 4.5:1 or more, 11 px or larger
+```
+
 `dist/` is a static site: host it on any HTTPS server and use "Add to Home Screen" / "Install app".
 
 ## Hosting, producer access and artist links
@@ -43,7 +55,14 @@ Upload the content of `dist/` to an HTTPS site with PHP 8 (the `Deploy` workflow
   open it on a fresh server chooses that password; it can be changed later. Signed in, the producer sees the album
   list, imports a new album, uploads it and gets a link.
 - **Artist link** — `https://<site>/?m=<id>` opens that master only, read-only: no import, no other master, nothing to
-  modify or delete. Player, meters, QC and PDF report all work. Deleting the master in the producer panel kills the link.
+  modify or delete. The artist gets the player, the timeline, the track list and the live instruments; levels per track,
+  QC, A/B and technical details stay with the producer. Deleting the master in the producer panel kills the link.
+- **Approval and comments** — the artist approves or asks for changes, and can pin comments at exact places on the
+  timeline (a "Comment" mode, so that an ordinary click still moves the playhead). The producer sees them as pins,
+  ticks each one as done, and the artist sees those marks.
+- **Versions** — a new upload can be published as the next version of an album: the artist keeps the same link, which
+  opens the latest version, with the earlier ones and the comments made on them still at hand.
+- **Cover** — an optional picture per album, shown at the centre of the disc and in the album list.
 - **Offline for artists** — *Save offline* keeps the master on the artist's device; the link, or the installed app's
   "Saved on this device" list, then works without a connection. If the producer deletes the album, the saved copy is
   removed the next time the device is online.
@@ -65,4 +84,4 @@ Upload the content of `dist/` to an HTTPS site with PHP 8 (the `Deploy` workflow
 
 - ALAC is decoded by the system decoder, which only exists in Safari (iOS, iPadOS, macOS). Other browsers report it as unsupported.
 - FLAC and ALAC files are decoded in full when opened; WAV, AIFF and DDP images are streamed from disk.
-- The DDP parser has been tested against generated filesets only, not yet against masters from commercial authoring tools.
+- The DDP parser has been tested against generated filesets and one master from a commercial authoring tool; other tools may lay their files out differently.

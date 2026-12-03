@@ -3,7 +3,9 @@ import { Zip, ZipPassThrough } from 'fflate';
 import type { NamedBlob } from './ddp';
 
 /** A comment pinned on the timeline: position in seconds from the start of the master. */
-export interface Note { t: number; text: string }
+export interface Note { t: number; text: string; /** Time the studio marked it as dealt with (0 or absent: not yet). */ done?: number }
+/** Timeline comments received on one version of an album. */
+export interface HistoryEntry { id: string; version: number; name: string; at: number; status: 'approved' | 'changes'; notes: Note[] }
 export interface Feedback { status: 'approved' | 'changes'; name: string; message: string; at: number; notes?: Note[] }
 export interface VersionRef { id: string; version: number; created: number }
 
@@ -70,7 +72,12 @@ export const server = {
   remove: (id: string) => call('delete', { body: { id } }),
   feedback: (id: string, status: 'approved' | 'changes', name: string, message: string, notes: Note[] = []) => call('feedback', { body: { m: id, status, name, message, notes } }),
   info: async (id: string) => (await call<{ master: SharedMaster }>('info', { query: { m: id } })).master,
-  versions: async (id: string) => (await call<{ versions?: VersionRef[] }>('info', { query: { m: id } })).versions ?? [],
+  /** Everything the link gives access to: the master, its versions, the comments left so far. */
+  details: async (id: string) => {
+    const r = await call<{ master: SharedMaster; versions?: VersionRef[]; history?: HistoryEntry[] }>('info', { query: { m: id } });
+    return { master: r.master, versions: r.versions ?? [], history: r.history ?? [] };
+  },
+  resolve: (id: string, at: number, index: number, done: boolean) => call('resolve', { body: { m: id, at, i: index, done } }),
   setCover: (id: string, picture: Blob | null) => (picture ? call('cover', { raw: picture, query: { id } }) : call('cover', { body: {}, query: { id, remove: 1 } })),
   coverUrl: (id: string, stamp: number) => `${API}?${new URLSearchParams({ a: 'file', m: id, part: 'cover', v: String(stamp) })}`,
   manifestUrl: (id: string) => `${API}?${new URLSearchParams({ a: 'file', m: id, part: 'manifest' })}`,
