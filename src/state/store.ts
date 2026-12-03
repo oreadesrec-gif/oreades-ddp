@@ -300,6 +300,14 @@ export const actions = {
     actions.seek(a.tracks[i].index1);
     if (!engine.playing) actions.play();
   },
+  /** Play from a few seconds before a track starts, to check the transition into it. */
+  playTransition(i: number) {
+    const a = activeMaster();
+    const t = a?.tracks[i];
+    if (!a || !t) return;
+    actions.seek(Math.max(0, (t.index0 ?? t.index1) - 5 * a.source.sampleRate));
+    if (!engine.playing) actions.play();
+  },
   next() {
     const a = activeMaster();
     if (!a) return;

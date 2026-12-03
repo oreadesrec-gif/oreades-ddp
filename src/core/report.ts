@@ -2,7 +2,7 @@
 import type { Master } from './types';
 import type { QcReport, QcResult } from './qc';
 import logoUrl from '../assets/logo-black.png';
-import { clock, fmtDb, fmtRate, isrcPretty, msf } from './util';
+import { clock, fmtDb, fmtRate, isrcPretty, msf, trackLength } from './util';
 
 /** jsPDF core fonts are Latin-1 only. */
 const clean = (s: string) =>
@@ -101,7 +101,7 @@ export async function buildReport(master: Master, rep: QcReport, appVersion: str
     const m = rep.tracks[i];
     const loud = m && !Number.isNaN(m.truePeak);
     rowAt([
-      String(t.number).padStart(2, '0'), t.title || `Track ${t.number}`, msf(t.index1 + abs, sr), clock((t.end - t.index1) / sr),
+      String(t.number).padStart(2, '0'), t.title || `Track ${t.number}`, msf(t.index1 + abs, sr), clock(trackLength(master.tracks, i) / sr),
       t.isrc ? isrcPretty(t.isrc) : '-', loud ? fmtDb(m.integrated) : '-', loud ? m.lra.toFixed(1) : '-', loud ? fmtDb(m.truePeak, 2) : '-',
     ]);
   });

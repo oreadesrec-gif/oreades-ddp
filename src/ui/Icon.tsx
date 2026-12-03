@@ -17,6 +17,7 @@ const P: Record<string, string> = {
   chevron: 'M7 9.500 12 14.500l5-5',
   download: 'M11 4h2v8l3-3 1.400 1.400L12 15.800l-5.400-5.400L8 9l3 3zM5 18h14v2H5z',
   trash: 'M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7z',
+  transition: 'M3 6h2v12H3zM7 11h8.200l-3.100-3.100 1.400-1.400L19 12l-5.500 5.500-1.400-1.400 3.100-3.100H7zM19 6h2v12h-2z',
   grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
   lock: 'M7 10V7a5 5 0 0 1 10 0v3h1.5v11h-13V10zm2 0h6V7a3 3 0 0 0-6 0z',
   share: 'M11 3.8 6.7 8.100l1.400 1.400L11 6.600V16h2V6.600l2.900 2.900 1.400-1.400L13 3.800l-1-1zM5 13v7h14v-7h-2v5H7v-5z',

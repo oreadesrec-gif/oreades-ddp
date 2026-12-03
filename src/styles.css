@@ -202,10 +202,10 @@ h1, h2, h3, h4, h5, p { margin: 0; }
 .t-bar { position: absolute; left: 12px; right: 12px; bottom: 1px; height: 2px; background: var(--t10); border-radius: 2px; overflow: hidden; }
 .t-bar span { display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); }
 @container (min-width: 640px) {
-  .thead, .track { display: grid; align-items: center; column-gap: 14px; grid-template-columns: 26px minmax(120px, 1fr) 48px; }
-  .is-ddp .thead, .is-ddp .track { grid-template-columns: 26px minmax(120px, 1fr) 124px 66px 74px 48px; }
-  .with-loud .thead, .with-loud .track { grid-template-columns: 26px minmax(120px, 1fr) 50px 50px 48px; }
-  .is-ddp.with-loud .thead, .is-ddp.with-loud .track { grid-template-columns: 26px minmax(120px, 1fr) 124px 66px 74px 50px 50px 48px; }
+  .thead, .track { display: grid; align-items: center; column-gap: 14px; grid-template-columns: 26px minmax(120px, 1fr) 48px 28px; }
+  .is-ddp .thead, .is-ddp .track { grid-template-columns: 26px minmax(120px, 1fr) 124px 66px 74px 48px 28px; }
+  .with-loud .thead, .with-loud .track { grid-template-columns: 26px minmax(120px, 1fr) 50px 50px 48px 28px; }
+  .is-ddp.with-loud .thead, .is-ddp.with-loud .track { grid-template-columns: 26px minmax(120px, 1fr) 124px 66px 74px 50px 50px 48px 28px; }
   .thead { padding: 6px 12px; font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); border-bottom: 1px solid var(--line); margin-bottom: 4px; position: sticky; top: 0; background: var(--surface); z-index: 2; }
   .track { min-height: 38px; padding: 5px 12px; }
   .t-cell { display: block; } .t-sub { display: none; } .t-num { width: auto; }
@@ -373,3 +373,7 @@ textarea { resize: vertical; }
 .busy-card { width: min(340px, 86vw); background: var(--surface); border: 1px solid var(--line2); border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 14px; font-weight: 550; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 .look-dot { width: 16px; height: 16px; border-radius: 50%; box-shadow: 0 0 0 1px var(--line2); flex: none; }
+
+.track { cursor: pointer; }
+.t-trans { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--faint); flex: none; }
+button.t-trans:hover { background: var(--t16); color: var(--text); }

@@ -2,7 +2,8 @@ import { useMemo, useRef } from 'react';
 import { actions, transport, useStore } from '../state/store';
 import type { Master } from '../core/types';
 import { measure } from '../core/analysis';
-import { clock, fmtDb, isrcPretty, msf } from '../core/util';
+import { clock, fmtDb, isrcPretty, msf, trackLength } from '../core/util';
+import { Icon } from './Icon';
 import { useRaf } from './hooks';
 
 export function TrackList({ master }: { master: Master }) {
@@ -26,16 +27,17 @@ export function TrackList({ master }: { master: Master }) {
     <div className={'tracks' + (showLoud ? ' with-loud' : '') + (ddp ? ' is-ddp' : '')} role="list">
       <div className="thead" aria-hidden="true">
         <span>#</span><span>Title</span>
-        {ddp && <><span>ISRC</span><span>Start</span><span>Pause</span></>}
+        {ddp && <><span>ISRC</span><span>Start</span><span>Gap</span></>}
         {showLoud && <><span className="r">LUFS</span><span className="r">dBTP</span></>}
-        <span className="r">Time</span>
+        <span className="r">Length</span><span />
       </div>
       {master.tracks.map((t, i) => {
         const active = i === trackIndex;
         const m = meas?.[i];
         const artist = t.performer && t.performer !== master.album.performer ? t.performer : undefined;
         return (
-          <button key={t.number} role="listitem" className={'track' + (active ? ' active' : '')} onClick={() => actions.playTrack(i)}>
+          <div key={t.number} role="listitem" tabIndex={0} className={'track' + (active ? ' active' : '')} onClick={() => actions.playTrack(i)}
+            onKeyDown={(e) => { if (e.key === 'Enter') actions.playTrack(i); }}>
             <span className="t-num">{String(t.number).padStart(2, '0')}</span>
             <span className="t-main">
               <span className="t-title">{t.title || (ddp ? `Track ${t.number}` : master.name)}{artist && <i> · {artist}</i>}</span>
@@ -59,9 +61,12 @@ export function TrackList({ master }: { master: Master }) {
                 <span className={'t-cell r mono' + (m && m.truePeak > 0 ? ' bad' : '')}>{m ? fmtDb(m.truePeak) : '…'}</span>
               </>
             )}
-            <span className="t-dur mono">{clock((t.end - t.index1) / sr)}</span>
+            <span className="t-dur mono">{clock(trackLength(master.tracks, i) / sr)}</span>
+            {i > 0
+              ? <button className="t-trans" onClick={(e) => { e.stopPropagation(); actions.playTransition(i); }} title="Play the last 5 seconds before this track, to check the transition" aria-label={`Check the transition into track ${t.number}`}><Icon name="transition" size={15} /></button>
+              : <span className="t-trans" />}
             {active && <span className="t-bar"><span ref={bar} /></span>}
-          </button>
+          </div>
         );
       })}
     </div>

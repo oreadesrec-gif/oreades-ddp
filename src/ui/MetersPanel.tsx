@@ -93,6 +93,7 @@ export function MetersPanel({ master }: { master: Master }) {
             <Readout label="Sample peak" value={fmtDb(m.samplePeak, 2)} unit="dBFS" />
             <Readout label="Max momentary" value={fmtDb(m.maxMomentary)} unit="LUFS" hint="400 ms window" />
             <Readout label="Max short-term" value={fmtDb(m.maxShortTerm)} unit="LUFS" hint="3 s window" />
+            <Readout label="PLR" value={Number.isFinite(m.integrated) ? (m.truePeak - m.integrated).toFixed(1) : '—'} unit="LU" hint="Peak-to-loudness ratio: true peak minus integrated loudness. Higher means more dynamic." />
           </div>
           <div className="live">
             <div className="bar-row"><span className="b-label">Momentary</span><span className="bar"><span ref={mBar} /></span><span className="b-val mono"><span ref={mVal}>-∞</span> <i>LUFS</i></span></div>

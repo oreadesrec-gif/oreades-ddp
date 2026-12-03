@@ -46,3 +46,9 @@ export function eanValid(s: string): boolean {
   for (let i = 0; i < 12; i++) sum += +e[i] * (i % 2 ? 3 : 1);
   return (10 - (sum % 10)) % 10 === +e[12];
 }
+
+/** Audible length of a track: INDEX 01 up to the next track's pause (or its start when there is none). */
+export function trackLength(tracks: { index0?: number; index1: number; end: number }[], i: number): number {
+  const next = tracks[i + 1];
+  return (next ? next.index0 ?? next.index1 : tracks[i].end) - tracks[i].index1;
+}
