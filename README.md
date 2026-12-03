@@ -34,8 +34,9 @@ npx vite-node scripts/make-demo.ts out/   # write a synthetic test DDP (folder +
 
 Upload the content of `dist/` to an HTTPS site with PHP 8 (the `Deploy` workflow does this by FTP on every push).
 
-- **Producer access** — the *Producer* button asks for a password. The first person to open it on a fresh server
-  chooses that password; it can be changed later. Signed in, the producer uploads the master currently open and gets a link.
+- **Producer access** — the home page asks for the producer password before showing anything. The first person to
+  open it on a fresh server chooses that password; it can be changed later. Signed in, the producer sees the album
+  list, imports a new album, uploads it and gets a link.
 - **Artist link** — `https://<site>/?m=<id>` opens that master only, read-only: no import, no other master, nothing to
   modify or delete. Player, meters, QC and PDF report all work. Deleting the master in the producer panel kills the link.
 - **Offline for artists** — *Save offline* keeps the master on the artist's device; the link, or the installed app's

@@ -5,7 +5,6 @@ import type { Analysis } from '../core/analysis';
 import { integratedLoudness } from '../core/analysis';
 import { importFiles } from '../core/importer';
 import type { NamedBlob } from '../core/ddp';
-import { buildDemoDdp } from '../core/demo';
 import { BUILTIN_PROFILES, type Profile } from '../core/qc';
 import AnalysisWorker from '../core/analysis.worker?worker';
 import { offline } from '../core/offline';
@@ -231,11 +230,6 @@ export const actions = {
     if (files.length) await actions.importFiles(files);
     set((s) => ({ busy: null, errors: [...errors, ...s.errors] }));
   },
-  async loadDemo() {
-    set({ busy: { label: 'Building demo master' } });
-    await new Promise((r) => setTimeout(r, 30));
-    await actions.importFiles(buildDemoDdp());
-  },
   async activate(id: string) {
     const m = get().masters.find((x) => x.id === id);
     if (!m) return;
@@ -312,6 +306,13 @@ export const actions = {
     const back = inPause || transport.pos - t.index1 < a.source.sampleRate * 2;
     actions.seek(back && index > 0 ? a.tracks[index - 1].index1 : t.index1);
   },
+  /** Close everything and return to the album list. */
+  closeAll() {
+    for (const m of get().masters) { workers.get(m.id)?.terminate(); workers.delete(m.id); ddpFiles.delete(m.id); origins.delete(m.id); }
+    void engine.unload(); transport.pos = 0;
+    set({ masters: [], activeId: null, compareId: null, side: 'A', playing: false, shared: {}, errors: [] });
+    void actions.producerRefresh().catch(() => {});
+  },
   setMonitor(monitor: MonitorMode) { set({ monitor }); engine.setMode(monitor); },
   setVolume(volume: number) { set({ volume }); applyGain(); },
   setMetering(on: boolean) {
@@ -328,8 +329,8 @@ export const actions = {
   dismissErrors() { set({ errors: [] }); },
 
   // ------------------------------------------------------------ share links (artist side)
-  async openShared(ids: string[]) {
-    set({ artist: true, linkError: null });
+  async openShared(ids: string[], asArtist = true) {
+    set({ artist: asArtist, linkError: null });
     for (const id of ids) {
       try {
         set({ busy: { label: 'Opening master' } });
@@ -367,6 +368,7 @@ export const actions = {
         }));
         sharedInfo.set(id, info!);
       } catch (e) {
+        if (!asArtist) { set({ busy: null, errors: [message(e)] }); return; }
         set({ busy: null, linkError: e instanceof TypeError ? 'The server cannot be reached. Check your connection and reload.' : message(e), errors: [] });
         return;
       }
@@ -391,7 +393,10 @@ export const actions = {
       const st = await server.status();
       set((s) => ({ producer: { ...s.producer, configured: st.configured, signedIn: st.signedIn } }));
       if (st.signedIn) await actions.producerRefresh();
-    } catch { set((s) => ({ producer: { ...s.producer, configured: null, signedIn: false } })); }
+    } catch {
+      // Server unreachable (offline): a producer who signed in before can still work locally.
+      set((s) => ({ producer: { ...s.producer, configured: null, signedIn: !!getToken() } }));
+    }
   },
   async producerRefresh() {
     try {

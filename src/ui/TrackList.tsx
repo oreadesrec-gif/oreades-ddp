@@ -21,8 +21,15 @@ export function TrackList({ master }: { master: Master }) {
     bar.current.style.transform = `scaleX(${p})`;
   });
   const showLoud = metering && !!a?.loudness;
+  const ddp = master.kind === 'ddp';
   return (
-    <div className="tracks" role="list">
+    <div className={'tracks' + (showLoud ? ' with-loud' : '') + (ddp ? ' is-ddp' : '')} role="list">
+      <div className="thead" aria-hidden="true">
+        <span>#</span><span>Title</span>
+        {ddp && <><span>ISRC</span><span>Start</span><span>Pause</span></>}
+        {showLoud && <><span className="r">LUFS</span><span className="r">dBTP</span></>}
+        <span className="r">Time</span>
+      </div>
       {master.tracks.map((t, i) => {
         const active = i === trackIndex;
         const m = meas?.[i];
@@ -31,20 +38,26 @@ export function TrackList({ master }: { master: Master }) {
           <button key={t.number} role="listitem" className={'track' + (active ? ' active' : '')} onClick={() => actions.playTrack(i)}>
             <span className="t-num">{String(t.number).padStart(2, '0')}</span>
             <span className="t-main">
-              <span className="t-title">{t.title || (master.kind === 'ddp' ? `Track ${t.number}` : master.name)}</span>
+              <span className="t-title">{t.title || (ddp ? `Track ${t.number}` : master.name)}{artist && <i> · {artist}</i>}</span>
               <span className="t-sub">
-                {artist && <span>{artist}</span>}
-                {master.kind === 'ddp' && <span className="mono">{msf(t.index1 + abs, sr)}</span>}
+                {ddp && <span className="mono">{msf(t.index1 + abs, sr)}</span>}
                 {t.isrc && <span className="mono">{isrcPretty(t.isrc)}</span>}
                 {t.pregapFrames > 0 && <span className={'chip' + (active && inPause ? ' on' : '')}>pause {msf(t.pregapFrames, sr)}</span>}
                 {t.preEmphasis && <span className="chip warn">pre-emphasis</span>}
               </span>
             </span>
-            {showLoud && m && (
-              <span className="t-meas mono">
-                <span>{fmtDb(m.integrated)} <i>LUFS</i></span>
-                <span>{fmtDb(m.truePeak)} <i>dBTP</i></span>
-              </span>
+            {ddp && (
+              <>
+                <span className="t-cell mono">{t.isrc ? isrcPretty(t.isrc) : '—'}</span>
+                <span className="t-cell mono">{msf(t.index1 + abs, sr)}</span>
+                <span className="t-cell mono">{t.pregapFrames > 0 ? <span className={'chip' + (active && inPause ? ' on' : '')}>{msf(t.pregapFrames, sr)}</span> : '—'}{t.preEmphasis && <span className="chip warn">PRE</span>}</span>
+              </>
+            )}
+            {showLoud && (
+              <>
+                <span className="t-cell r mono">{m ? fmtDb(m.integrated) : '…'}</span>
+                <span className={'t-cell r mono' + (m && m.truePeak > 0 ? ' bad' : '')}>{m ? fmtDb(m.truePeak) : '…'}</span>
+              </>
             )}
             <span className="t-dur mono">{clock((t.end - t.index1) / sr)}</span>
             {active && <span className="t-bar"><span ref={bar} /></span>}

@@ -3,6 +3,7 @@ import { actions, activeMaster, useStore, type Panel } from './state/store';
 import type { NamedBlob } from './core/ddp';
 import { clock, fmtRate } from './core/util';
 import { ProducerSheet } from './ui/ProducerSheet';
+import { Home } from './ui/Home';
 import { Waveform } from './ui/Waveform';
 import { TrackList } from './ui/TrackList';
 import { Transport } from './ui/Transport';
@@ -116,7 +117,7 @@ export function App() {
 
   const onDrop = async (e: React.DragEvent) => {
     e.preventDefault(); setDrag(false);
-    if (artist) return;
+    if (artist || !signedIn) return;
     void actions.importFiles(await fromDrop(e.dataTransfer));
   };
   const tabs = TABS.filter((t) => t.id !== 'ab' || !artist || masters.length > 1);
@@ -149,8 +150,8 @@ export function App() {
                       {!artist && <button className="icon-btn" onClick={() => actions.remove(m.id)} aria-label={`Close ${m.name}`}><Icon name="close" size={16} /></button>}
                     </div>
                   ))}
-                  {!artist && <button className="menu-item add" onClick={() => { setMenu(false); open(); }}><Icon name="plus" size={16} /> Open files or ZIP…</button>}
-                  {!artist && canPickFolder && <button className="menu-item add" onClick={() => { setMenu(false); dirRef.current?.click(); }}><Icon name="folder" size={16} /> Open DDP folder…</button>}
+                  {!artist && signedIn && <button className="menu-item add" onClick={() => { setMenu(false); open(); }}><Icon name="plus" size={16} /> Open files or ZIP…</button>}
+                  {!artist && signedIn && canPickFolder && <button className="menu-item add" onClick={() => { setMenu(false); dirRef.current?.click(); }}><Icon name="folder" size={16} /> Open DDP folder…</button>}
                 </div>
               </>
             )}
@@ -170,8 +171,8 @@ export function App() {
         ) : (
           <>
             {master && signedIn && <button className="btn solid" onClick={() => setProducerOpen(true)}><Icon name="share" size={16} /><span className="hide-s">{isShared ? 'Shared' : 'Share'}</span></button>}
-            {master && <button className="btn ghost" onClick={open}><Icon name="plus" size={16} /><span className="hide-s">Open</span></button>}
-            <button className="btn ghost" onClick={() => setProducerOpen(true)} title="Producer access" aria-label="Producer access"><Icon name="lock" size={16} /><span className="hide-s">Producer</span></button>
+            {master && signedIn && <button className="btn ghost" onClick={actions.closeAll} title="Back to the album list"><Icon name="grid" size={16} /><span className="hide-s">Albums</span></button>}
+            {signedIn && <button className="btn ghost" onClick={() => setProducerOpen(true)} title="Producer access" aria-label="Producer access"><Icon name="lock" size={16} /><span className="hide-s">Producer</span></button>}
           </>
         )}
       </header>
@@ -191,32 +192,7 @@ export function App() {
               {linkError ? (<><h1>This master is not available</h1><p>{linkError}</p><p className="fine">Ask the person who sent you this link for a new one.</p></>) : <p>Opening your master…</p>}
             </div>
           ) : (
-            <div className="hero">
-              <img className="hero-logo" src="./logo-full.png" alt="Oreades Recording Company" />
-              <h1>DDP Pocket</h1>
-              <p>Listen to, measure and check your masters, exactly as they will be pressed.</p>
-              <div className="drop">
-                <span className="drop-hint">Drop a DDP folder, a ZIP archive or audio files</span>
-                <div className="row center wrap">
-                  <button className="btn solid big" onClick={open}><Icon name="file" size={18} /> Choose files or ZIP</button>
-                  {canPickFolder && <button className="btn ghost big" onClick={() => dirRef.current?.click()}><Icon name="folder" size={18} /> Choose DDP folder</button>}
-                </div>
-                <button className="link" onClick={() => void actions.loadDemo()}>or try the built-in demo master</button>
-              </div>
-              {saved.length > 0 && (
-                <div className="saved">
-                  <h5>Saved on this device</h5>
-                  {saved.map((m) => (
-                    <a key={m.id} className="saved-item" href={`?m=${m.id}`}>
-                      <span className="grow min0"><strong className="ellipsis">{m.title}</strong>
-                        <span className="fine">{[m.artist, m.kind === 'ddp' ? `${m.tracks} tracks` : 'Audio file', clock(m.duration), 'available offline'].filter(Boolean).join(' · ')}</span></span>
-                      <Icon name="play" size={18} />
-                    </a>
-                  ))}
-                </div>
-              )}
-              <p className="fine">DDP 2.00 · WAV / BWF · AIFF · FLAC · ALAC — up to 24-bit / 192 kHz and 32-bit float.<br />Works offline. Audio you open stays on this device unless you share it.</p>
-            </div>
+            <Home onOpen={open} onOpenFolder={canPickFolder ? () => dirRef.current?.click() : undefined} />
           )}
         </main>
       ) : (
@@ -231,8 +207,10 @@ export function App() {
             {(wide || panel === 'tracks') && (
               <div className="col col-tracks card">
                 <div className="album">
-                  <h2>{master.album.title || master.name}</h2>
-                  {master.album.performer && <p>{master.album.performer}</p>}
+                  <div className="album-main">
+                    <h2>{master.album.title || master.name}</h2>
+                    {master.album.performer && <p>{master.album.performer}</p>}
+                  </div>
                   <div className="chips">
                     <span>{master.kind === 'ddp' ? master.ddp?.level || 'DDP' : master.file?.container}</span>
                     <span>{fmtRate(master.source.sampleRate)} · {master.source.bitDepth}-bit{master.source.isFloat ? ' float' : ''}</span>
@@ -271,7 +249,7 @@ export function App() {
           </div>
         </div>
       )}
-      {drag && !artist && <div className="dropveil">Drop to open</div>}
+      {drag && !artist && signedIn && <div className="dropveil">Drop to open</div>}
     </div>
   );
 }
