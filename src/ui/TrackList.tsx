@@ -1,19 +1,15 @@
-import { useMemo, useRef } from 'react';
+import { useRef } from 'react';
 import { actions, transport, useStore } from '../state/store';
 import type { Master } from '../core/types';
-import { measure } from '../core/analysis';
-import { clock, fmtDb, isrcPretty, msf, trackLength } from '../core/util';
+import { clock, isrcPretty, msf, trackLength } from '../core/util';
 import { Icon } from './Icon';
 import { useRaf } from './hooks';
 
 export function TrackList({ master }: { master: Master }) {
   const trackIndex = useStore((s) => s.trackIndex);
   const inPause = useStore((s) => s.inPause);
-  const metering = useStore((s) => s.metering);
   const playing = useStore((s) => s.playing);
-  const a = master.analysis;
   const sr = master.source.sampleRate;
-  const meas = useMemo(() => (a ? master.tracks.map((t) => measure(a, t.index1, t.end)) : null), [a, master.tracks]);
   const bar = useRef<HTMLDivElement>(null);
   const abs = master.ddp ? master.ddp.imageStartSector * 588 : 0;
   useRaf(() => {
@@ -22,13 +18,11 @@ export function TrackList({ master }: { master: Master }) {
     const p = Math.max(0, Math.min(1, (transport.pos - t.index1) / Math.max(1, t.end - t.index1)));
     bar.current.style.transform = `scaleX(${p})`;
   });
-  const showLoud = metering && !!a?.loudness;
   const ddp = master.kind === 'ddp';
   return (
     <ol className={'liner' + (playing ? ' playing-now' : '')}>
       {master.tracks.map((t, i) => {
         const active = i === trackIndex;
-        const m = meas?.[i];
         const artist = t.performer && t.performer !== master.album.performer ? t.performer : undefined;
         return (
           <li key={t.number} tabIndex={0} className={'ln' + (active ? ' active' : '')} onClick={() => actions.playTrack(i)}
@@ -46,7 +40,6 @@ export function TrackList({ master }: { master: Master }) {
               </span>
             </span>
             <span className="ln-lead" aria-hidden="true" />
-            {showLoud && m && <span className="ln-meas mono"><span>{fmtDb(m.integrated)} <i>LUFS</i></span><span className={m.truePeak > 0 ? 'bad' : ''}>{fmtDb(m.truePeak)} <i>dBTP</i></span></span>}
             <span className="ln-dur mono">{clock(trackLength(master.tracks, i) / sr)}</span>
             {active && <span className="t-bar"><span ref={bar} /></span>}
           </li>

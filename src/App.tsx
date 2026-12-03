@@ -10,7 +10,7 @@ import { Home } from './ui/Home';
 import { Waveform } from './ui/Waveform';
 import { TrackList } from './ui/TrackList';
 import { Transport } from './ui/Transport';
-import { MetersPanel } from './ui/MetersPanel';
+import { MetersPanel, TrackMeasures } from './ui/MetersPanel';
 import { QcPanel } from './ui/QcPanel';
 import { AbPanel } from './ui/AbPanel';
 import { InfoPanel } from './ui/InfoPanel';
@@ -264,8 +264,14 @@ export function App() {
                     <ReviewPanel master={master} />
                   </section>
                 )}
+                {master.tracks.length > 1 && (
+                  <details className="fold">
+                    <summary><h2>Levels per track</h2><Icon name="chevron" size={16} /></summary>
+                    <TrackMeasures master={master} />
+                  </details>
+                )}
                 {!artist && (
-                  <details className="fold" open={!activeShare}>
+                  <details className="fold">
                     <summary><h2>Quality control</h2><Icon name="chevron" size={16} /></summary>
                     <QcPanel master={master} />
                   </details>

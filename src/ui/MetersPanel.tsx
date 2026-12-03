@@ -130,3 +130,30 @@ export function MetersPanel({ master, compact, rack }: { master: Master; compact
     </div>
   );
 }
+
+/** Per-track measurements, kept apart from the tracklist. */
+export function TrackMeasures({ master }: { master: Master }) {
+  const metering = useStore((s) => s.metering);
+  const trackIndex = useStore((s) => s.trackIndex);
+  const a = master.analysis;
+  const rows = useMemo(() => (a ? master.tracks.map((x) => measure(a, x.index1, x.end)) : null), [a, master.tracks]);
+  if (!metering) return <div className="panel-body"><p className="muted">Loudness measurement is switched off.</p></div>;
+  if (!rows || !a?.loudness) return <div className="panel-body"><p className="muted">Measuring…</p></div>;
+  return (
+    <div className="panel-body">
+      <table className="mtable mono measures">
+        <thead><tr><th>#</th><th>Title</th><th className="r">LUFS</th><th className="r">LRA</th><th className="r">dBTP</th><th className="r">dBFS</th></tr></thead>
+        <tbody>
+          {rows.map((x, i) => (
+            <tr key={i} className={i === trackIndex ? 'on' : ''} onClick={() => actions.playTrack(i)}>
+              <td>{String(master.tracks[i].number).padStart(2, '0')}</td><td className="m-title">{master.tracks[i].title || `Track ${master.tracks[i].number}`}</td>
+              <td className="r">{fmtDb(x.integrated)}</td><td className="r">{x.lra.toFixed(1)}</td>
+              <td className={'r' + (x.truePeak > 0 ? ' bad' : '')}>{fmtDb(x.truePeak, 2)}</td><td className="r">{fmtDb(x.samplePeak, 2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="fine">Integrated loudness, loudness range, true peak and sample peak of each track (ITU-R BS.1770-4 / EBU R128), measured from the start of the track to the start of the next.</p>
+    </div>
+  );
+}

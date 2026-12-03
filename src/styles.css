@@ -693,3 +693,7 @@ details[open].pcard > summary svg { transform: rotate(180deg); }
 .rk-numbers .readout.hero { grid-template-columns: auto 1fr; }
 .rk-numbers .readout.hero .r-label { order: 0; }
 @media (max-width: 860px) { .sleeve > .notes { order: 3; } .sleeve > .rack { order: 4; } }
+
+.measures td, .measures th { padding: 7px 6px; } .measures tbody tr { cursor: pointer; }
+.measures .m-title { font-family: var(--sans); max-width: 0; width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.measures th.r { text-align: right; }
