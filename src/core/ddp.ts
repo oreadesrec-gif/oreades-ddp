@@ -60,6 +60,18 @@ export function parsePq(u8: Uint8Array): PqEntry[] {
   return out;
 }
 
+/** Decode a small text file whatever its encoding (UTF-8, UTF-16 with or without BOM, Latin-1). */
+function decodeText(u8: Uint8Array): string {
+  if (u8.length >= 2 && u8[0] === 0xff && u8[1] === 0xfe) return new TextDecoder('utf-16le').decode(u8);
+  if (u8.length >= 2 && u8[0] === 0xfe && u8[1] === 0xff) return new TextDecoder('utf-16be').decode(u8);
+  let zeroOdd = 0, zeroEven = 0;
+  const n = Math.min(u8.length, 512);
+  for (let i = 0; i < n; i++) if (u8[i] === 0) { if (i & 1) zeroOdd++; else zeroEven++; }
+  if (zeroOdd > n / 4) return new TextDecoder('utf-16le').decode(u8);
+  if (zeroEven > n / 4) return new TextDecoder('utf-16be').decode(u8);
+  return new TextDecoder('utf-8').decode(u8);
+}
+
 const baseName = (p: string) => p.replace(/\\/g, '/').split('/').pop()!;
 const dirName = (p: string) => { const s = p.replace(/\\/g, '/'); const i = s.lastIndexOf('/'); return i < 0 ? '' : s.slice(0, i); };
 
@@ -202,24 +214,37 @@ export async function parseDdp(all: NamedBlob[], displayName: string): Promise<M
     upc: ddpidUpc ?? pqUpc ?? cdText?.album.upc,
   };
 
-  // --- Checksum sidecars (md5sum format)
+  // --- Checksum sidecars. Authoring tools disagree on name, extension, layout and
+  // text encoding, so any small text file that pairs MD5 hashes with files of the set counts,
+  // wherever it sits in the import (inside the DDP folder or next to it).
   const checksums: DdpInfo['checksums'] = [];
-  for (const f of files) {
-    if (!/\.md5$|^MD5|CHECKSUM/i.test(baseName(f.name)) || f.blob.size > 65536 || roles.has(f.name)) continue;
-    const text = latin1(await bytes(f.blob), 0, 65536);
-    let found = false;
-    for (const line of text.split(/\r?\n/)) {
-      const m = /^([0-9a-fA-F]{32})\s+\*?(.+?)\s*$/.exec(line) ?? /^MD5\s*\((.+)\)\s*=\s*([0-9a-fA-F]{32})/.exec(line);
-      if (!m) continue;
-      const hash = m[1].length === 32 ? m[1] : m[2];
-      const name = m[1].length === 32 ? m[2] : m[1];
-      checksums.push({ file: baseName(name), expected: hash.toLowerCase() });
-      found = true;
+  const extraFiles: NamedBlob[] = [];
+  const known = [...byName.keys()].sort((x, y) => y.length - x.length);
+  const candidates = [...files, ...all.filter((f) => !files.includes(f) && !f.name.includes('__MACOSX') && !baseName(f.name).startsWith('._'))];
+  for (const f of candidates) {
+    if (roles.has(f.name) || f.blob.size > 262144 || f.blob.size < 32) continue;
+    const text = decodeText(await bytes(f.blob));
+    const found: DdpInfo['checksums'] = [];
+    let lastName: string | null = null;
+    for (const line of text.split(/\r\n|\r|\n/)) {
+      const upper = line.toUpperCase();
+      const hash = /(?<![0-9a-fA-F])[0-9a-fA-F]{32}(?![0-9a-fA-F])/.exec(line)?.[0].toLowerCase();
+      const rest = hash ? upper.replace(hash.toUpperCase(), ' ') : upper;
+      const name = known.find((n) => new RegExp('(^|[^A-Z0-9_.-])' + n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '($|[^A-Z0-9_.-])').test(rest)) ?? null;
+      if (hash && (name ?? lastName)) {
+        const n = (name ?? lastName)!;
+        if (!found.some((c) => c.file.toUpperCase() === n)) found.push({ file: baseName(byName.get(n)!.name), expected: hash });
+        lastName = null;
+      } else if (name) lastName = name; // name on one line, hash on the next
     }
-    if (found) roles.set(f.name, 'Checksums (MD5)');
+    if (found.length) {
+      checksums.push(...found.filter((c) => !checksums.some((x) => x.file === c.file)));
+      roles.set(f.name, 'Checksums (MD5)');
+      if (!files.includes(f)) extraFiles.push(f);
+    }
   }
 
-  const fileList: DdpFileEntry[] = files.map((f) => ({ name: baseName(f.name), size: f.blob.size, role: roles.get(f.name) ?? 'Other' }));
+  const fileList: DdpFileEntry[] = [...files, ...extraFiles].map((f) => ({ name: baseName(f.name), size: f.blob.size, role: roles.get(f.name) ?? 'Other' }));
 
   const ddp: DdpInfo = {
     level, ddpidUpc, masterId, pqUpc, cdTextUpc: cdText?.album.upc,

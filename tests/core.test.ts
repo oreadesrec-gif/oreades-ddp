@@ -105,6 +105,25 @@ describe('DDP', () => {
   });
 });
 
+describe('checksum files', () => {
+  const variants: Record<string, (rows: [string, string][]) => Uint8Array> = {
+    'md5sum style in a .txt': (r) => new TextEncoder().encode(r.map(([n, h]) => `${h} *${n}`).join('\r\n')),
+    'name then hash, upper case': (r) => new TextEncoder().encode(r.map(([n, h]) => `${n}\t${h.toUpperCase()}`).join('\n')),
+    'BSD style': (r) => new TextEncoder().encode(r.map(([n, h]) => `MD5 (${n}) = ${h}`).join('\n')),
+    'labelled, hash on next line': (r) => new TextEncoder().encode('MD5 checksums\n\n' + r.map(([n, h]) => `File: ${n}\nMD5: ${h}`).join('\n\n')),
+    'UTF-16 with BOM': (r) => { const t = r.map(([n, h]) => `${n}: ${h}`).join('\r\n'); const u = new Uint8Array(2 + t.length * 2); u[0] = 0xff; u[1] = 0xfe; [...t].forEach((c, i) => { u[2 + i * 2] = c.charCodeAt(0); }); return u; },
+  };
+  for (const [label, make] of Object.entries(variants)) {
+    it(`finds ${label}`, async () => {
+      const rows: [string, string][] = [['IMAGE.DAT', '0123456789abcdef0123456789abcdef'], ['DDPMS', 'fedcba9876543210fedcba9876543210'], ['PQDESCR', 'aaaaaaaaaaaaaaaabbbbbbbbbbbbbbbb']];
+      const ddp = buildDemoDdp().map((f) => ({ name: 'Album/DDP/' + f.name, blob: f.blob }));
+      // Checksum file outside the DDP folder, with an arbitrary name.
+      const m = await parseDdp([...ddp, { name: 'Album/verification.txt', blob: new Blob([make(rows) as unknown as BlobPart]) }, { name: 'Album/notes.txt', blob: new Blob(['Master approved by the artist on 2026-11-30. Ref 0123456789abcdef0123456789abcdef']) }], 'x');
+      expect(m.ddp!.checksums.map((c) => [c.file, c.expected]).sort()).toEqual(rows.slice().sort());
+    });
+  }
+});
+
 describe('audio files', () => {
   it('reads 24-bit WAV', async () => {
     const frames = 1000, data = new Uint8Array(frames * 6), h = new DataView(new ArrayBuffer(44));
