@@ -64,7 +64,7 @@ function drawVu(c: HTMLCanvasElement, t: Theme, db: number, label: string, peak:
   const face = g.createLinearGradient(0, 0, 0, h);
   face.addColorStop(0, t.face); face.addColorStop(1, t.face2);
   g.fillStyle = face; g.beginPath(); g.roundRect(0, 0, w, h, 12); g.fill();
-  const cx = w / 2, cy = h * 1.2, R = Math.min(h * 0.82, w * 0.6);
+  const R = Math.min(h * 0.82, w * 0.6), cx = w / 2, cy = Math.min(h * 1.2, R + 40);
   const A0 = (-128 * Math.PI) / 180, A1 = (-52 * Math.PI) / 180;
   const ang = (f: number) => A0 + (A1 - A0) * f;
   g.save();
@@ -88,14 +88,14 @@ function drawVu(c: HTMLCanvasElement, t: Theme, db: number, label: string, peak:
   lamp.addColorStop(0, 'rgba(255,255,255,0.28)'); lamp.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = lamp; g.fillRect(0, 0, w, h);
   g.fillStyle = t.ink; g.font = `italic 600 ${Math.max(11, h * 0.13)}px ${t.display}`;
-  g.fillText('VU', cx, h * 0.6);
+  g.fillText('VU', cx, cy - R * 0.5);
   g.globalAlpha = 0.35;
   for (const sx of [9, w - 9]) { g.beginPath(); g.arc(sx, 9, 2.2, 0, Math.PI * 2); g.fill(); }
   g.globalAlpha = 1;
   g.textAlign = 'left'; g.font = `600 ${Math.max(9, h * 0.085)}px 'Geist Mono Variable', ui-monospace, monospace`;
   g.fillText(label, 10, h - 12);
   g.textAlign = 'center'; g.globalAlpha = 0.6; g.font = `${Math.max(8, h * 0.07)}px 'Geist Mono Variable', ui-monospace, monospace`;
-  g.fillText(`0 VU = ${ref} dBFS`, cx, h - 12); g.globalAlpha = 1;
+  g.fillText(w > 190 ? `0 VU = ${ref} dBFS` : `${ref} dBFS`, cx, h - 12); g.globalAlpha = 1;
   // Peak lamp
   g.beginPath(); g.arc(w - 15, h - 13, 4, 0, Math.PI * 2);
   g.fillStyle = peak ? t.red : 'rgba(0,0,0,0.14)'; g.fill();
@@ -261,7 +261,7 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
         if (live) {
           const pk = Math.max(pl, pr, 1e-4);
           gain += (Math.min(40, 0.62 / pk) - gain) * Math.min(1, dt * 2.5);
-          g.globalCompositeOperation = theme.light ? 'source-over' : 'lighter'; g.fillStyle = theme.trace; g.globalAlpha = theme.light ? 0.5 : 0.28;
+          g.globalCompositeOperation = theme.light ? 'source-over' : 'lighter'; g.fillStyle = theme.trace; g.globalAlpha = theme.light ? 0.5 : 0.16;
           const s = rad * gain * Math.SQRT1_2;
           for (let i = N - Math.min(N, recent * 2); i < N; i++) {
             const l = buf[2 * i], r = buf[2 * i + 1];
@@ -333,9 +333,9 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
   }, []);
 
   return (
-    <div ref={root} className="pcol right">
-      <section className="card pcard o-levels">
-        <header><h3>Levels</h3>
+    <section ref={root} className="rack" aria-label="Live instruments">
+      <div className="rk-mod rk-meter">
+        <header><span className="rk-label">Level</span>
           <div className="meter-switch" role="group" aria-label="Meter type">
             {MODES.map((m) => <button key={m.id} className={mode === m.id ? 'on' : ''} title={m.title} onClick={() => pick(m.id)}>{m.label}</button>)}
           </div>
@@ -345,23 +345,17 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
             ? <><canvas ref={vuL} aria-label="VU meter, left channel" /><canvas ref={vuR} aria-label="VU meter, right channel" /></>
             : <canvas ref={bars} aria-label={mode === 'peak' ? 'Peak and RMS meters' : 'Loudness meters'} />}
         </div>
-        {levels}
-      </section>
-      <section className="card pcard o-phase">
-        <header><h3>Phase</h3><span className="fine">stereo image and mono compatibility</span></header>
-        <div className="gonio-box"><canvas ref={gon} aria-label="Goniometer (stereo phase scope)" /></div>
-        <div className="corr" title="Phase correlation: +1 mono compatible, 0 wide, negative = out of phase">
-          <span className="c-l mono">−1</span>
-          <span className="c-track"><span ref={corrBar} className="c-bar" /><i /></span>
-          <span className="c-l mono">+1</span>
-          <span ref={corrVal} className="c-val mono">+0.00</span>
-        </div>
-        <p className="fine pad">Near +1: mono compatible. Around 0: very wide. Below 0 for long: phase problem.</p>
-      </section>
-      <section className="card pcard o-spectrum">
-        <header><h3>Spectrum</h3><span className="fine">20 Hz – 20 kHz</span></header>
-        <div className="spectrum-box"><canvas ref={spec} aria-label="Spectrum analyser" /></div>
-      </section>
-    </div>
+      </div>
+      <div className="rk-mod rk-phase" title="Stereo image. Near +1: mono compatible. Around 0: very wide. Below 0 for long: phase problem.">
+        <header><span className="rk-label">Phase</span><span ref={corrVal} className="c-val mono">+0.00</span></header>
+        <div className="rk-screen"><canvas ref={gon} aria-label="Goniometer (stereo phase scope)" /></div>
+        <div className="corr"><span className="c-l mono">−1</span><span className="c-track"><span ref={corrBar} className="c-bar" /><i /></span><span className="c-l mono">+1</span></div>
+      </div>
+      <div className="rk-mod rk-spectrum">
+        <header><span className="rk-label">Spectrum</span><span className="rk-note">20 Hz – 20 kHz</span></header>
+        <div className="rk-screen"><canvas ref={spec} aria-label="Spectrum analyser" /></div>
+      </div>
+      <div className="rk-mod rk-numbers">{levels}</div>
+    </section>
   );
 }

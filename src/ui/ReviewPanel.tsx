@@ -8,7 +8,7 @@ import { Icon } from './Icon';
 
 const STEPS: { title: string; text: string }[] = [
   { title: 'Listen to the whole album, in order', text: 'This is exactly what will be pressed: same order, same silences between songs.' },
-  { title: 'Check every transition', text: 'Use the arrow at the end of each track line: it plays the last seconds before the track, so you can hear that nothing is cut.' },
+  { title: 'Check every transition', text: 'Under each title, “hear the transition” plays the last 5 seconds of the previous track and carries on into this one, so you can hear that no ending or beginning is cut.' },
   { title: 'Check titles, order and spelling', text: 'Compare with your artwork and label copy. CD-Text only allows simple characters, so some accents may be simplified.' },
   { title: 'Check the codes', text: 'ISRC of each track and the barcode (UPC / EAN) must match your paperwork.' },
 ];
@@ -48,9 +48,9 @@ function ArtistReview({ master, shareId }: { master: Master; shareId: string }) 
   return (
     <div className="panel-body review">
       {sent && (
-        <div className={'answer a-' + sent.status}>
-          <Icon name={sent.status === 'approved' ? 'check' : 'edit'} size={18} />
-          <div><strong>{sent.status === 'approved' ? 'You approved this master' : 'You asked for changes'}</strong><span>{when(sent.at)} · sent to the studio</span></div>
+        <div className={'stamp s-' + sent.status}>
+          <strong>{sent.status === 'approved' ? 'Approved' : 'Changes requested'}</strong>
+          <span>{sent.name} · {when(sent.at)}</span>
         </div>
       )}
       <h4>Before you answer <span>{done} / {STEPS.length}</span></h4>
@@ -64,7 +64,7 @@ function ArtistReview({ master, shareId }: { master: Master; shareId: string }) 
       </ul>
       <h4>Your answer</h4>
       {error && <div className="inline-error" role="alert">{error}</div>}
-      <label className="field"><span>Your name</span><input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></label>
+      <label className="field sign"><span>Signed by</span><input value={name} placeholder="Your name" onChange={(e) => setName(e.target.value)} autoComplete="name" /></label>
       <label className="field"><span>Notes for the studio (required to ask for changes)</span>
         <textarea rows={4} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Example: [Track 03 · 1:24] the ending is cut too early" />
       </label>

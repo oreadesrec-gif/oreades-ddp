@@ -18,7 +18,7 @@ function Readout({ label, value, unit, hint, tone }: { label: string; value: str
   );
 }
 
-export function MetersPanel({ master, compact }: { master: Master; compact?: boolean }) {
+export function MetersPanel({ master, compact, rack }: { master: Master; compact?: boolean; rack?: boolean }) {
   const metering = useStore((s) => s.metering);
   const scope = useStore((s) => s.meterScope);
   const trackIndex = useStore((s) => s.trackIndex);
@@ -68,7 +68,7 @@ export function MetersPanel({ master, compact }: { master: Master; compact?: boo
       <div className="row between">
         <label className="switch">
           <input type="checkbox" checked={metering} onChange={(e) => actions.setMetering(e.target.checked)} />
-          <span className="sw" /> <span>Metering</span>
+          <span className="sw" /> <span>{rack ? 'Loudness' : 'Metering'}</span>
         </label>
         {metering && multi && (
           <div className="seg small" role="group" aria-label="Measurement scope">
@@ -100,7 +100,7 @@ export function MetersPanel({ master, compact }: { master: Master; compact?: boo
             <div className="bar-row"><span className="b-label">Short-term</span><span className="bar"><span ref={sBar} /></span><span className="b-val mono"><span ref={sVal}>-∞</span> <i>LUFS</i></span></div>
             <div className="bar-scale mono">{[-36, -24, -18, -12, -6, 0].map((v) => <span key={v} style={{ left: pct(v) }}>{v}</span>)}</div>
           </div>}
-          {graph && (
+          {graph && !rack && (
             <div className="graph" title="Short-term loudness over time">
               <svg viewBox="0 0 100 100" preserveAspectRatio="none">
                 {[-36, -24, -12].map((v) => <line key={v} x1="0" x2="100" y1={100 - ((v - LO) / (HI - LO)) * 100} y2={100 - ((v - LO) / (HI - LO)) * 100} className="g-grid" />)}
@@ -124,7 +124,7 @@ export function MetersPanel({ master, compact }: { master: Master; compact?: boo
               </tbody>
             </table>
           )}
-          <p className="fine">ITU-R BS.1770-4 / EBU R128. Track values cover INDEX 01 to the next INDEX 01.</p>
+          {!rack && <p className="fine">ITU-R BS.1770-4 / EBU R128. Track values cover INDEX 01 to the next INDEX 01.</p>}
         </>
       )}
     </div>

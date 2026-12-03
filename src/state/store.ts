@@ -12,13 +12,10 @@ import { buildBundle, openBundle, RemoteBlob } from '../core/bundle';
 import { getToken, server, ServerError, type SharedMaster } from '../core/server';
 
 export type Panel = 'tracks' | 'review' | 'scope' | 'meters' | 'qc' | 'ab' | 'info';
-export type Look = 'ivory' | 'brass' | 'midnight' | 'racing' | 'paper';
+export type Look = 'ink' | 'paper';
 export const LOOKS: { id: Look; name: string; swatch: string }[] = [
-  { id: 'ivory', name: 'Ivory & Ink', swatch: 'linear-gradient(135deg, #ece6d8 0 50%, #0d0c0b 50%)' },
-  { id: 'brass', name: 'Brass', swatch: 'linear-gradient(135deg, #b59a67 0 50%, #100e0b 50%)' },
-  { id: 'midnight', name: 'Midnight', swatch: 'linear-gradient(135deg, #c2a878 0 50%, #0a0c11 50%)' },
-  { id: 'racing', name: 'Racing Green', swatch: 'linear-gradient(135deg, #ebe6d6 0 50%, #111a15 50%)' },
-  { id: 'paper', name: 'Paper', swatch: 'linear-gradient(135deg, #1d1a15 0 50%, #efe9dc 50%)' },
+  { id: 'ink', name: 'Dark', swatch: 'linear-gradient(135deg, #ece6d8 0 50%, #0d0c0b 50%)' },
+  { id: 'paper', name: 'Light', swatch: 'linear-gradient(135deg, #1d1a15 0 50%, #efe9dc 50%)' },
 ];
 
 interface Settings {
@@ -27,7 +24,7 @@ interface Settings {
 }
 const SETTINGS_KEY = 'ddp-pocket-settings-v1';
 function loadSettings(): Settings {
-  const def: Settings = { metering: true, profileId: 'cd', customProfiles: [], volume: 1, abMatch: true, look: 'ivory', scopes: true };
+  const def: Settings = { metering: true, profileId: 'cd', customProfiles: [], volume: 1, abMatch: true, look: 'ink', scopes: true };
   try {
     const v = { ...def, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') };
     if (!LOOKS.some((l) => l.id === v.look)) v.look = def.look; // looks from earlier versions

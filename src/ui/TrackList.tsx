@@ -10,6 +10,7 @@ export function TrackList({ master }: { master: Master }) {
   const trackIndex = useStore((s) => s.trackIndex);
   const inPause = useStore((s) => s.inPause);
   const metering = useStore((s) => s.metering);
+  const playing = useStore((s) => s.playing);
   const a = master.analysis;
   const sr = master.source.sampleRate;
   const meas = useMemo(() => (a ? master.tracks.map((t) => measure(a, t.index1, t.end)) : null), [a, master.tracks]);
@@ -24,51 +25,33 @@ export function TrackList({ master }: { master: Master }) {
   const showLoud = metering && !!a?.loudness;
   const ddp = master.kind === 'ddp';
   return (
-    <div className={'tracks' + (showLoud ? ' with-loud' : '') + (ddp ? ' is-ddp' : '')} role="list">
-      <div className="thead" aria-hidden="true">
-        <span>#</span><span>Title</span>
-        {ddp && <><span>ISRC</span><span>Start</span><span>Gap</span></>}
-        {showLoud && <><span className="r">LUFS</span><span className="r">dBTP</span></>}
-        <span className="r">Length</span><span />
-      </div>
+    <ol className={'liner' + (playing ? ' playing-now' : '')}>
       {master.tracks.map((t, i) => {
         const active = i === trackIndex;
         const m = meas?.[i];
         const artist = t.performer && t.performer !== master.album.performer ? t.performer : undefined;
         return (
-          <div key={t.number} role="listitem" tabIndex={0} className={'track' + (active ? ' active' : '')} onClick={() => actions.playTrack(i)}
+          <li key={t.number} tabIndex={0} className={'ln' + (active ? ' active' : '')} onClick={() => actions.playTrack(i)}
             onKeyDown={(e) => { if (e.key === 'Enter') actions.playTrack(i); }}>
-            <span className="t-num">{String(t.number).padStart(2, '0')}</span>
-            <span className="t-main">
-              <span className="t-title">{t.title || (ddp ? `Track ${t.number}` : master.name)}{artist && <i> · {artist}</i>}</span>
-              <span className="t-sub">
-                {ddp && <span className="mono">{msf(t.index1 + abs, sr)}</span>}
-                {t.isrc && <span className="mono">{isrcPretty(t.isrc)}</span>}
-                {t.pregapFrames > 0 && <span className={'chip' + (active && inPause ? ' on' : '')}>pause {msf(t.pregapFrames, sr)}</span>}
-                {t.preEmphasis && <span className="chip warn">pre-emphasis</span>}
+            <span className="ln-num">{active ? <span className="eq" aria-label="Current track"><i /><i /><i /></span> : String(t.number).padStart(2, '0')}</span>
+            <span className="ln-main">
+              <span className="ln-title">{t.title || (ddp ? `Track ${t.number}` : master.name)}{artist && <i> — {artist}</i>}</span>
+              <span className="ln-sub mono">
+                {ddp && <span title="Start time on the disc (min:sec:frames)">{msf(t.index1 + abs, sr)}</span>}
+                {t.isrc && <span title="ISRC">{isrcPretty(t.isrc)}</span>}
+                {t.pregapFrames > 0 && <span className={active && inPause ? 'on' : ''} title="Silence before this track">gap {(t.pregapFrames / sr).toFixed(t.pregapFrames % sr ? 2 : 0)} s</span>}
+                {t.preEmphasis && <span className="warn">pre-emphasis</span>}
+                {i > 0 && <button className="ln-trans" onClick={(e) => { e.stopPropagation(); actions.playTransition(i); }} title={`Plays the last 5 seconds of track ${master.tracks[i - 1].number}, then continues into this one`}>
+                  <Icon name="play" size={9} /> hear the transition from {String(master.tracks[i - 1].number).padStart(2, '0')}</button>}
               </span>
             </span>
-            {ddp && (
-              <>
-                <span className="t-cell mono">{t.isrc ? isrcPretty(t.isrc) : '—'}</span>
-                <span className="t-cell mono">{msf(t.index1 + abs, sr)}</span>
-                <span className="t-cell mono">{t.pregapFrames > 0 ? <span className={'chip' + (active && inPause ? ' on' : '')}>{msf(t.pregapFrames, sr)}</span> : '—'}{t.preEmphasis && <span className="chip warn">PRE</span>}</span>
-              </>
-            )}
-            {showLoud && (
-              <>
-                <span className="t-cell r mono">{m ? fmtDb(m.integrated) : '…'}</span>
-                <span className={'t-cell r mono' + (m && m.truePeak > 0 ? ' bad' : '')}>{m ? fmtDb(m.truePeak) : '…'}</span>
-              </>
-            )}
-            <span className="t-dur mono">{clock(trackLength(master.tracks, i) / sr)}</span>
-            {i > 0
-              ? <button className="t-trans" onClick={(e) => { e.stopPropagation(); actions.playTransition(i); }} title="Play the last 5 seconds before this track, to check the transition" aria-label={`Check the transition into track ${t.number}`}><Icon name="transition" size={15} /></button>
-              : <span className="t-trans" />}
+            <span className="ln-lead" aria-hidden="true" />
+            {showLoud && m && <span className="ln-meas mono"><span>{fmtDb(m.integrated)} <i>LUFS</i></span><span className={m.truePeak > 0 ? 'bad' : ''}>{fmtDb(m.truePeak)} <i>dBTP</i></span></span>}
+            <span className="ln-dur mono">{clock(trackLength(master.tracks, i) / sr)}</span>
             {active && <span className="t-bar"><span ref={bar} /></span>}
-          </div>
+          </li>
         );
       })}
-    </div>
+    </ol>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { actions, activeMaster, LOOKS, useStore } from './state/store';
 import { Scopes } from './ui/Scopes';
+import { Disc } from './ui/Disc';
 import { ReviewPanel, statusOf } from './ui/ReviewPanel';
 import type { NamedBlob } from './core/ddp';
 import { clock, fmtRate } from './core/util';
@@ -208,86 +209,79 @@ export function App() {
         </main>
       ) : (
         <>
-          <div className="page">
-            <div className="pcol left">
-            <section className="card pcard o-album">
-              <div className="al-top">
-                <div className="band-cover" style={{ '--h': ((master.album.title || master.name).length * 37) % 360 } as React.CSSProperties}>{(master.album.title || master.name).slice(0, 1).toUpperCase()}</div>
-                <div className="min0"><h2>{master.album.title || master.name}</h2>{master.album.performer && <p className="muted">{master.album.performer}</p>}</div>
-              </div>
-              <dl className="facts">
-                {master.kind === 'ddp' && <><dt>Tracks</dt><dd>{master.tracks.length}</dd></>}
-                <dt>Total length</dt><dd className="mono">{clock(master.source.frames / master.source.sampleRate)}</dd>
-                {master.album.upc && <><dt>Barcode</dt><dd className="mono">{master.album.upc}</dd></>}
-                <dt>Format</dt><dd>{master.kind === 'ddp' ? `${master.ddp?.level || 'DDP'} · CD` : master.file?.container}</dd>
-                <dt>Audio</dt><dd>{fmtRate(master.source.sampleRate)} · {master.source.bitDepth}-bit{master.source.isFloat ? ' float' : ''}</dd>
-                {master.kind === 'ddp' && <><dt>CD-Text</dt><dd>{master.ddp?.hasCdText ? 'Included' : 'None'}</dd></>}
-              </dl>
-              {artist
-                ? <button className="btn solid big" onClick={() => document.getElementById('review')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}><Icon name="check" size={18} /> Review and approve</button>
-                : activeShare
-                  ? <div className="row"><span className={'badge b-' + review.key}>{review.label}</span><button className="btn ghost small" onClick={() => setProducerOpen(true)}><Icon name="copy" size={14} /> Artist link</button></div>
-                  : signedIn && <button className="btn solid" onClick={() => setProducerOpen(true)}><Icon name="share" size={16} /> Share with the artist</button>}
-            </section>
-
-            {integrity && (
-              <section className="card pcard o-integrity">
-                <header><h3>File integrity</h3></header>
-                <div className={'answer a-' + (integrity.key === 'bad' ? 'changes' : integrity.key)}><Icon name={integrity.key === 'bad' ? 'warn' : 'check'} size={18} /><div><strong>{integrity.label}</strong><span>{integrity.title}</span></div></div>
-                {master.ddp && (
-                  <ul className="files">
-                    {master.ddp.files.filter((f) => f.role !== 'Checksums (MD5)').map((f) => {
-                      const c = master.ddp!.checksums.find((x) => x.file.toUpperCase() === f.name.toUpperCase());
-                      const got = master.analysis?.md5?.[f.name.toUpperCase()];
-                      const st = !c ? null : got === undefined ? 'waiting' : got === c.expected ? 'approved' : 'bad';
-                      return <li key={f.name}><span className="min0"><span className="mono ellipsis">{f.name}</span><span className="fine">{f.role}</span></span>{st && <span className={'badge b-' + st}>{st === 'approved' ? 'match' : st === 'bad' ? 'mismatch' : '…'}</span>}</li>;
-                    })}
-                  </ul>
+          <div className="sleeve">
+            <section className="hero2">
+              <Disc master={master} />
+              <div className="h-text">
+                <span className="eyebrow">{artist ? 'Master for your approval' : master.kind === 'ddp' ? 'CD master · DDP' : 'Audio master'}</span>
+                <h1>{master.album.title || master.name}</h1>
+                {master.album.performer && <p className="h-artist">{master.album.performer}</p>}
+                <ul className="h-facts">
+                  {master.kind === 'ddp' && <li><b>{master.tracks.length}</b> tracks</li>}
+                  <li><b className="mono">{clock(master.source.frames / master.source.sampleRate)}</b> total</li>
+                  <li><b>{fmtRate(master.source.sampleRate)}</b> · {master.source.bitDepth}-bit{master.source.isFloat ? ' float' : ''}</li>
+                  {master.album.upc && <li>Barcode <b className="mono">{master.album.upc}</b></li>}
+                </ul>
+                <div className="h-actions">
+                  {artist
+                    ? <button className="btn solid big" onClick={() => document.getElementById('review')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}>Review and approve</button>
+                    : activeShare
+                      ? <><span className={'badge b-' + review.key}>{review.label}</span><button className="btn ghost" onClick={() => setProducerOpen(true)}><Icon name="copy" size={15} /> Artist link</button></>
+                      : signedIn && <button className="btn solid big" onClick={() => setProducerOpen(true)}><Icon name="share" size={17} /> Share with the artist</button>}
+                </div>
+                {integrity && (
+                  <details className="h-integrity">
+                    <summary><span className={'dot d-' + integrity.key} />{integrity.label}<span className="fine"> — {integrity.key === 'approved' ? 'identical to the files prepared at the studio' : 'see details'}</span></summary>
+                    <p className="fine">{integrity.title}</p>
+                    {master.ddp && (
+                      <ul className="files">
+                        {master.ddp.files.filter((f) => f.role !== 'Checksums (MD5)').map((f) => {
+                          const c = master.ddp!.checksums.find((x) => x.file.toUpperCase() === f.name.toUpperCase());
+                          const got = master.analysis?.md5?.[f.name.toUpperCase()];
+                          const st = !c ? null : got === undefined ? 'waiting' : got === c.expected ? 'approved' : 'bad';
+                          return <li key={f.name}><span className="mono">{f.name}</span><span className="fine">{f.role}</span>{st && <span className={'badge b-' + st}>{st === 'approved' ? 'match' : st === 'bad' ? 'mismatch' : '…'}</span>}</li>;
+                        })}
+                      </ul>
+                    )}
+                  </details>
                 )}
-              </section>
-            )}
-
-            {(!artist || masters.length > 1) && (
-              <details className="card pcard o-ab">
-                <summary><h3>A/B compare</h3><Icon name="chevron" size={16} /></summary>
-                <AbPanel master={master} onOpen={artist ? undefined : open} />
-              </details>
-            )}
-
-            </div>
-            <div className="pcol center">
-            <section className="card pcard o-wave">
-              <header><h3>Waveform</h3><span className="fine hide-s">Click to move · drag to scroll · pinch or Ctrl + wheel to zoom</span></header>
-              <Waveform master={master} />
+              </div>
             </section>
 
-            <section className="card pcard o-tracks col-tracks">
-              <header><h3>Tracks</h3><span className="fine">{master.tracks.length} track{master.tracks.length === 1 ? '' : 's'} · {clock(master.source.frames / master.source.sampleRate)}</span></header>
-              <TrackList master={master} />
-              {master.kind === 'ddp' && <p className="fine pad">Start times are disc times (min:sec:frames, 75 frames per second). The arrow on a line plays the last seconds before that track.</p>}
-            </section>
+            <section className="strip"><Waveform master={master} /></section>
 
-            {(artist || activeShare) && (
-              <section id="review" className="card pcard o-review">
-                <header><h3>{artist ? 'Your review' : 'Artist feedback'}</h3></header>
-                <ReviewPanel master={master} />
+            <Scopes levels={<MetersPanel master={master} compact rack />} />
+
+            <div className="notes">
+              <section className="tracklist">
+                <header className="sec"><h2>Tracks</h2><span className="fine">Tap a title to play it</span></header>
+                <TrackList master={master} />
               </section>
-            )}
-
-            {!artist && (
-              <section className="card pcard o-qc">
-                <header><h3>Quality control</h3><span className="fine">producer only</span></header>
-                <QcPanel master={master} />
-              </section>
-            )}
-
-            <details className="card pcard o-details">
-              <summary><h3>Technical details</h3><Icon name="chevron" size={16} /></summary>
-              <InfoPanel master={master} />
-            </details>
-
+              <div className="side">
+                {(artist || activeShare) && (
+                  <section id="review" className={'slip' + (artist ? '' : ' producer')}>
+                    <h2>{artist ? 'Approval' : 'Artist feedback'}</h2>
+                    <ReviewPanel master={master} />
+                  </section>
+                )}
+                {!artist && (
+                  <details className="fold" open={!activeShare}>
+                    <summary><h2>Quality control</h2><Icon name="chevron" size={16} /></summary>
+                    <QcPanel master={master} />
+                  </details>
+                )}
+                {(!artist || masters.length > 1) && (
+                  <details className="fold">
+                    <summary><h2>A/B compare</h2><Icon name="chevron" size={16} /></summary>
+                    <AbPanel master={master} onOpen={artist ? undefined : open} />
+                  </details>
+                )}
+                <details className="fold">
+                  <summary><h2>Technical details</h2><Icon name="chevron" size={16} /></summary>
+                  <InfoPanel master={master} />
+                </details>
+              </div>
             </div>
-            <Scopes levels={<MetersPanel master={master} compact />} />
           </div>
           <Transport master={master} />
         </>

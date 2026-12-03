@@ -5,9 +5,9 @@ import { PcmReader } from '../core/source';
 import type { Master } from '../core/types';
 import { Icon } from './Icon';
 
-interface Mip { bucket: number; minL: Int16Array; maxL: Int16Array; minR: Int16Array; maxR: Int16Array }
+export interface Mip { bucket: number; minL: Int16Array; maxL: Int16Array; minR: Int16Array; maxR: Int16Array }
 
-function buildMips(w: Wave): Mip[] {
+export function buildMips(w: Wave): Mip[] {
   const mips: Mip[] = [w];
   let cur: Mip = w;
   while (cur.minL.length > 1024) {
