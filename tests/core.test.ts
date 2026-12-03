@@ -139,3 +139,48 @@ describe('audio files', () => {
     expect(x[2 * 16 + 1]).toBe(x[2 * 16]);
   });
 });
+
+describe('album from audio files', () => {
+  const wav = (frames: number, rate: number, bits: 16 | 24, seed: number) => {
+    const bytes = bits / 8, data = new Uint8Array(frames * bytes * 2), h = new DataView(new ArrayBuffer(44));
+    for (let i = 0; i < data.length; i++) data[i] = (i * 31 + seed * 7) & 255;
+    const w = (o: number, s: string) => [...s].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); h.setUint32(4, 36 + data.length, true); w(8, 'WAVE'); w(12, 'fmt '); h.setUint32(16, 16, true);
+    h.setUint16(20, 1, true); h.setUint16(22, 2, true); h.setUint32(24, rate, true); h.setUint32(28, rate * bytes * 2, true);
+    h.setUint16(32, bytes * 2, true); h.setUint16(34, bits, true); w(36, 'data'); h.setUint32(40, data.length, true);
+    return new Blob([h.buffer, data]);
+  };
+  it('joins files of the same format into one album, in name order', async () => {
+    const { importFiles } = await import('../src/core/importer');
+    const res = await importFiles([
+      { name: 'Album X/02 - Second.wav', blob: wav(2000, 96000, 24, 2) },
+      { name: 'Album X/01 - First one.wav', blob: wav(1000, 96000, 24, 1) },
+      { name: 'Album X/03 - Third.wav', blob: wav(500, 96000, 24, 3) },
+    ]);
+    expect(res.errors).toEqual([]);
+    expect(res.masters.length).toBe(1);
+    const m = res.masters[0];
+    expect(m.name).toBe('Album X');
+    expect(m.tracks.map((t) => t.title)).toEqual(['First one', 'Second', 'Third']);
+    expect(m.tracks.map((t) => [t.index1, t.end])).toEqual([[0, 1000], [1000, 3000], [3000, 3500]]);
+    expect(m.source).toMatchObject({ sampleRate: 96000, bitDepth: 24, frames: 3500 });
+    // Audio is continuous across the file boundary and identical to the files.
+    const r = new PcmReader(m.source), x = await r.read(990, 20);
+    const first = await new PcmReader((await parseAudioFile('a.wav', wav(1000, 96000, 24, 1))).source).read(990, 10);
+    const second = await new PcmReader((await parseAudioFile('b.wav', wav(2000, 96000, 24, 2))).source).read(0, 10);
+    expect([...x.subarray(0, 20)]).toEqual([...first]);
+    expect([...x.subarray(20)]).toEqual([...second]);
+  });
+  it('keeps numbers that are part of the title, and separates mixed formats', async () => {
+    const { importFiles } = await import('../src/core/importer');
+    const a = await importFiles([{ name: '1979.wav', blob: wav(100, 44100, 16, 1) }, { name: '99 Luftballons.wav', blob: wav(100, 44100, 16, 2) }]);
+    expect(a.masters[0].tracks.map((t) => t.title)).toEqual(['99 Luftballons', '1979']);
+    const g = await importFiles([{ name: '99 Luftballons.wav', blob: wav(100, 44100, 16, 1) }, { name: '100 Years.wav', blob: wav(100, 44100, 16, 2) }]);
+    expect(g.masters[0].tracks.map((t) => t.title)).toEqual(['99 Luftballons', '100 Years']);
+    const b = await importFiles([{ name: 'a.wav', blob: wav(100, 44100, 16, 1) }, { name: 'b.wav', blob: wav(100, 96000, 24, 2) }]);
+    expect(b.masters.length).toBe(2);
+    expect(b.errors.length).toBe(1);
+    const c = await importFiles([{ name: 'v1.wav', blob: wav(100, 44100, 16, 1) }, { name: 'v2.wav', blob: wav(100, 44100, 16, 2) }], undefined, false);
+    expect(c.masters.length).toBe(2);
+  });
+});

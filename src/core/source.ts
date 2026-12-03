@@ -79,6 +79,11 @@ export function decodeSamples(
     out.set(new Float32Array(buf, 0, n));
     return out;
   }
+  if (format === 's24le' && channels === 2) {
+    const u = new Uint8Array(buf);
+    for (let i = 0, o = 0; i < n; i++, o += 3) out[i] = (((u[o + 2] << 24) >> 8) | (u[o + 1] << 8) | u[o]) / 8388608;
+    return out;
+  }
   if (channels === 2) {
     for (let i = 0; i < n; i++) out[i] = get(i);
   } else {

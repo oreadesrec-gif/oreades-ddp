@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { actions, activeProfile, allProfiles, useStore } from '../state/store';
 import type { Master } from '../core/types';
-import { evaluate, METRICS, newCustomProfile, type MetricId, type MetricRule, type Profile, type QcResult, type Requirement, type Severity } from '../core/qc';
+import { BUILTIN_PROFILES, evaluate, METRICS, newCustomProfile, type MetricId, type MetricRule, type Profile, type QcResult, type Requirement, type Severity } from '../core/qc';
 import { Icon } from './Icon';
 
 const ICON: Record<string, string> = { pass: 'check', fail: 'fail', warn: 'warn', info: 'info', unverifiable: 'question' };
@@ -36,7 +36,9 @@ function Group({ title, rows, note }: { title: string; rows: QcResult[]; note?: 
 }
 
 export function QcPanel({ master }: { master: Master }) {
-  const profile = useStore(activeProfile);
+  const chosen = useStore(activeProfile);
+  // The CD / DDP profile only applies to DDP filesets: audio files fall back to the streaming guidance.
+  const profile = master.kind !== 'ddp' && chosen.id === 'cd' ? BUILTIN_PROFILES.find((p) => p.id === 'streaming')! : chosen;
   const customProfiles = useStore((s) => s.customProfiles);
   const metering = useStore((s) => s.metering);
   const profiles = useMemo(() => allProfiles(), [customProfiles]); // eslint-disable-line react-hooks/exhaustive-deps

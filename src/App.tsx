@@ -157,7 +157,7 @@ export function App() {
                     <div key={m.id} className={'menu-item' + (m.id === master.id ? ' on' : '')}>
                       <button className="mi-main" onClick={() => { setMenu(false); void actions.activate(m.id); }}>
                         <span>{m.name}</span>
-                        <span className="fine">{m.kind === 'ddp' ? `DDP · ${m.tracks.length} tracks` : m.file?.container} · {fmtRate(m.source.sampleRate)} / {m.source.bitDepth}-bit{m.analysisProgress !== undefined ? ` · analysing ${Math.round(m.analysisProgress * 100)}%` : ''}</span>
+                        <span className="fine">{m.kind === 'ddp' ? `DDP · ${m.tracks.length} tracks` : m.tracks.length > 1 ? `${m.file?.container} · ${m.tracks.length} tracks` : m.file?.container} · {fmtRate(m.source.sampleRate)} / {m.source.bitDepth}-bit{m.analysisProgress !== undefined ? ` · analysing ${Math.round(m.analysisProgress * 100)}%` : ''}</span>
                       </button>
                       {!artist && <button className="icon-btn" onClick={() => actions.remove(m.id)} aria-label={`Close ${m.name}`}><Icon name="close" size={16} /></button>}
                     </div>
@@ -214,11 +214,11 @@ export function App() {
             <section className="hero2">
               <Disc master={master} />
               <div className="h-text">
-                <span className="eyebrow">{artist ? 'Master for your approval' : master.kind === 'ddp' ? 'CD master · DDP' : 'Audio master'}</span>
+                <span className="eyebrow">{artist ? 'Master for your approval' : master.kind === 'ddp' ? 'CD master · DDP' : master.source.sampleRate > 48000 || master.source.bitDepth > 16 ? 'High-resolution master' : 'Audio master'}</span>
                 <h1>{master.album.title || master.name}</h1>
                 {master.album.performer && <p className="h-artist">{master.album.performer}</p>}
                 <ul className="h-facts">
-                  {master.kind === 'ddp' && <li><b>{master.tracks.length}</b> tracks</li>}
+                  {master.tracks.length > 1 && <li><b>{master.tracks.length}</b> tracks</li>}
                   <li><b className="mono">{clock(master.source.frames / master.source.sampleRate)}</b> total</li>
                   <li><b>{fmtRate(master.source.sampleRate)}</b> · {master.source.bitDepth}-bit{master.source.isFloat ? ' float' : ''}</li>
                   {master.album.upc && <li>Barcode <b className="mono">{master.album.upc}</b></li>}

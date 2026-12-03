@@ -35,7 +35,7 @@ function Saved() {
         <a key={m.id} className="saved-item" href={`?m=${m.id}`}>
           <MiniDisc ring={m.ring} size={44} />
           <span className="grow min0"><strong className="ellipsis">{m.title}</strong>
-            <span className="fine">{[m.artist, m.kind === 'ddp' ? `${m.tracks} tracks` : 'Audio file', clock(m.duration), 'available offline'].filter(Boolean).join(' · ')}</span></span>
+            <span className="fine">{[m.artist, m.tracks > 1 ? `${m.tracks} tracks` : 'Audio file', clock(m.duration), 'available offline'].filter(Boolean).join(' · ')}</span></span>
           <Icon name="play" size={18} />
         </a>
       ))}
@@ -121,7 +121,7 @@ export function Home({ onOpen, onOpenFolder }: { onOpen: () => void; onOpenFolde
                 <span className="muted ellipsis">{s.artist || '—'}</span>
                 <span className="row"><span className={'badge b-' + statusOf(s.feedback).key}>{statusOf(s.feedback).label}</span>
                   {!s.streamable && <span className="badge b-changes" title="Shared with an earlier version: it must be downloaded in full before playing, which is slow and can fail on phones. Delete it and share it again to make it open instantly.">Share again for instant opening</span>}</span>
-                <span className="fine">{[s.kind === 'ddp' ? `DDP · ${s.tracks} tracks` : 'Audio file', clock(s.duration), fmtBytes(s.size), new Date(s.created * 1000).toLocaleDateString('en-GB')].join(' · ')}</span>
+                <span className="fine">{[s.kind === 'ddp' ? `DDP · ${s.tracks} tracks` : s.tracks > 1 ? `Audio album · ${s.tracks} tracks` : 'Audio file', clock(s.duration), fmtBytes(s.size), new Date(s.created * 1000).toLocaleDateString('en-GB')].join(' · ')}</span>
               </div>
               <div className="ac-actions">
                 {confirm === s.id ? (

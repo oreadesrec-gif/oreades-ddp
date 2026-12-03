@@ -210,11 +210,11 @@ function ringOf(m: Master, n = 120): number[] {
 
 // ---------------------------------------------------------------- actions
 export const actions = {
-  async importFiles(files: NamedBlob[]) {
+  async importFiles(files: NamedBlob[], album = true) {
     if (!files.length) return [];
     set({ busy: { label: 'Reading files' }, errors: [] });
     try {
-      const res = await importFiles(files, (label, fraction) => set({ busy: { label, fraction } }));
+      const res = await importFiles(files, (label, fraction) => set({ busy: { label, fraction } }), album);
       for (const [id, f] of res.ddpFiles) ddpFiles.set(id, f);
       for (const [id, f] of res.origins) origins.set(id, f);
       if (res.masters.length) {
@@ -260,7 +260,7 @@ export const actions = {
         errors.push(`${name}: could not be downloaded (${e instanceof TypeError ? 'network error or access not allowed by the server' : e instanceof Error ? e.message : String(e)}).`);
       }
     }
-    if (files.length) await actions.importFiles(files);
+    if (files.length) await actions.importFiles(files, false); // linked files stay separate masters, for A/B
     set((s) => ({ busy: null, errors: [...errors, ...s.errors] }));
   },
   async activate(id: string) {
@@ -509,7 +509,12 @@ export const actions = {
       onProgress('Analysing', cur.analysisProgress ?? 0);
       await new Promise((r) => setTimeout(r, 250));
     }
-    const ready = get().masters.find((x) => x.id === id)!;
+    let ready = get().masters.find((x) => x.id === id)!;
+    // Audio files carry no album text of their own: what the producer types here is what the artist sees.
+    if (ready.kind === 'file' && title?.trim()) {
+      ready = { ...ready, name: title.trim(), album: { ...ready.album, title: title.trim(), performer: artist?.trim() || ready.album.performer } };
+      patchMaster(id, { name: ready.name, album: ready.album });
+    }
     const ddp = ddpFiles.get(id);
     const { bundle, manifest } = buildBundle(ready, ddp ? [...ddp].map(([name, blob]) => ({ name, blob })) : files.length === 1 && ready.source.segments.every((s) => s.blob === files[0].blob) ? files.map((f) => ({ name: f.name, blob: f.blob })) : []);
     const sm = await server.upload(bundle, {

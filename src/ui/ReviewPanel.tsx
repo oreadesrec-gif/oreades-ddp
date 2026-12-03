@@ -6,11 +6,15 @@ import type { Master } from '../core/types';
 import { clock } from '../core/util';
 import { Icon } from './Icon';
 
-const STEPS: { title: string; text: string }[] = [
-  { title: 'Listen to the whole album, in order', text: 'This is exactly what will be pressed: same order, same silences between songs.' },
-  { title: 'Check titles, order and spelling', text: 'Compare with your artwork and label copy. CD-Text only allows simple characters, so some accents may be simplified.' },
-  { title: 'Check the codes', text: 'ISRC of each track and the barcode (UPC / EAN) must match your paperwork.' },
-];
+function stepsFor(master: Master): { title: string; text: string }[] {
+  const ddp = master.kind === 'ddp', many = master.tracks.length > 1;
+  const codes = master.tracks.some((t) => t.isrc) || !!master.album.upc;
+  return [
+    { title: many ? 'Listen to the whole album, in order' : 'Listen to the whole track', text: ddp ? 'This is exactly what will be pressed: same order, same silences between songs.' : 'This is the master as it will be delivered: same order, same beginnings and endings.' },
+    ...(many || ddp ? [{ title: 'Check titles, order and spelling', text: ddp ? 'Compare with your artwork and label copy. CD-Text only allows simple characters, so some accents may be simplified.' : 'Compare the track list with your artwork and label copy.' }] : []),
+    ...(codes ? [{ title: 'Check the codes', text: 'ISRC of each track and the barcode (UPC / EAN) must match your paperwork.' }] : []),
+  ];
+}
 const when = (at: number) => new Date(at * 1000).toLocaleString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
 export function statusOf(fb?: Feedback[]): { key: 'approved' | 'changes' | 'waiting'; label: string } {
@@ -19,6 +23,7 @@ export function statusOf(fb?: Feedback[]): { key: 'approved' | 'changes' | 'wait
 }
 
 function ArtistReview({ master, shareId }: { master: Master; shareId: string }) {
+  const STEPS = stepsFor(master);
   const key = 'ddp-pocket-review-' + shareId;
   const saved = (() => { try { return JSON.parse(localStorage.getItem(key) ?? '{}'); } catch { return {}; } })();
   const [checked, setChecked] = useState<boolean[]>(Array.isArray(saved.checked) && saved.checked.length === STEPS.length ? saved.checked : STEPS.map(() => false));

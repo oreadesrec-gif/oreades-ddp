@@ -26,6 +26,7 @@ export function Transport({ master }: { master: Master }) {
   const reviewOpen = useStore((s) => s.reviewOpen);
   const timeRef = useRef<HTMLSpanElement>(null);
   const absRef = useRef<HTMLSpanElement>(null);
+  const progRef = useRef<HTMLSpanElement>(null);
   const t = master.tracks[trackIndex] ?? master.tracks[0];
   const sr = master.source.sampleRate;
   const ddp = master.kind === 'ddp';
@@ -34,14 +35,16 @@ export function Transport({ master }: { master: Master }) {
   useRaf(() => {
     const rel = transport.pos - t.index1;
     if (timeRef.current) timeRef.current.textContent = (rel < 0 ? '−' : '') + fmt(Math.abs(rel));
+    if (progRef.current) progRef.current.style.transform = `scaleX(${Math.max(0, Math.min(1, transport.pos / Math.max(1, master.source.frames)))})`;
     if (absRef.current) absRef.current.textContent = `${fmt(transport.pos + abs)} / ${fmt(master.source.frames + abs)}`;
   });
   return (
     <footer className="transport">
+      <div className="tp-progress" aria-hidden="true"><span ref={progRef} /></div>
       <div className="tp-info">
         <div className="tp-track">
           <span className="tp-label">
-            {ddp ? `TRACK ${String(t.number).padStart(2, '0')} / ${String(master.tracks.length).padStart(2, '0')} · INDEX ${inPause ? '00' : '01'}` : `${master.file?.container ?? 'FILE'}`}
+            {ddp ? `TRACK ${String(t.number).padStart(2, '0')} / ${String(master.tracks.length).padStart(2, '0')} · INDEX ${inPause ? '00' : '01'}` : master.tracks.length > 1 ? `TRACK ${String(t.number).padStart(2, '0')} / ${String(master.tracks.length).padStart(2, '0')}` : `${master.file?.container ?? 'FILE'}`}
           </span>
           <span className="tp-title">{t.title || master.name}</span>
         </div>

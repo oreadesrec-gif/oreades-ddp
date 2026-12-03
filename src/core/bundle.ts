@@ -7,7 +7,7 @@ import type { Analysis } from './analysis';
 import type { BlobLike } from './source';
 import type { Master } from './types';
 
-const BLOCK = 512 * 1024;
+const BLOCK = 1024 * 1024;
 
 /** A remote file read through HTTP range requests, with a small block cache. */
 export class RemoteBlob implements BlobLike {

@@ -15,6 +15,9 @@ One codebase, installable as an offline app (PWA) on iPhone, iPad, Android, Wind
   spectrum analyser, all driven by the audio actually playing. Three looks: Studio, Phosphor, Signal.
 - **Master QC** (producer only) — CD Audio / DDP, EBU R128, ATSC A/85 and streaming profiles, plus custom profiles (import / export as JSON).
   Results are split into mandatory requirements, recommendations and criteria that cannot be verified. PDF report export.
+- **Albums from audio files** — select several WAV, BWF, AIFF or FLAC files of the same format (for example
+  24-bit / 96 kHz) and they open as one album, one track per file in name order, played gapless. No DDP needed.
+  To compare two versions instead (A/B), open them one after the other.
 - **High resolution** — WAV / BWF / RF64, AIFF / AIFF-C, FLAC and ALAC, up to 24-bit / 192 kHz and 32-bit float.
   A/B comparison of two masters with loudness matching; stereo, mono, left, right and side monitoring.
 

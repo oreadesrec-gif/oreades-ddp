@@ -84,7 +84,7 @@ function drawVu(c: HTMLCanvasElement, t: Theme, db: number, label: string, peak:
   const R = Math.min(h * 0.86, (w * 0.5 - 16) / Math.sin(SPAN)), cx = w / 2, cy = Math.min(h * 1.07, h * 0.3 + R);
   const ang = (f: number) => -Math.PI / 2 - SPAN + 2 * SPAN * f;
   const P = (f: number, r: number): [number, number] => [cx + Math.cos(ang(f)) * r, cy + Math.sin(ang(f)) * r];
-  const f0 = vuFrac(0), small = h < 120;
+  const f0 = vuFrac(0), small = R * 2 * SPAN < 165;
 
   // Scale: fine black arc up to 0 VU, a red band above it
   g.lineCap = 'butt';
@@ -105,7 +105,7 @@ function drawVu(c: HTMLCanvasElement, t: Theme, db: number, label: string, peak:
     const [x0, y0] = P(vuFrac(m), R), [x1, y1] = P(vuFrac(m), R + 4);
     g.strokeStyle = m > 0 ? t.red : t.ink; g.lineWidth = 0.8; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
   }
-  const fs = Math.max(8.5, Math.min(11.5, h * 0.072));
+  const fs = Math.max(11, Math.min(13.5, h * 0.09));
   g.font = `600 ${fs}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (const m of VU_MAJOR) {
     const f = vuFrac(m), [x0, y0] = P(f, R), [x1, y1] = P(f, R + 7);
@@ -114,24 +114,19 @@ function drawVu(c: HTMLCanvasElement, t: Theme, db: number, label: string, peak:
     const [tx, ty] = P(f, R + 15);
     g.fillStyle = m > 0 ? t.red : t.ink; g.fillText(m > 0 ? `+${m}` : String(Math.abs(m)), tx, ty);
   }
-  if (!small) {
-    g.globalAlpha = 0.5; g.fillStyle = t.ink; g.font = `500 ${Math.max(7.5, fs - 3)}px ${FONT}`;
-    for (const p of [0, 50, 100]) { const [tx, ty] = P((p / 100) * f0, R - 21); g.fillText(String(p), tx, ty); }
-    g.globalAlpha = 1;
-  }
   // Legends
-  g.fillStyle = t.ink; g.font = `700 ${Math.max(10, h * 0.08)}px ${FONT}`;
+  g.fillStyle = t.ink; g.font = `700 ${Math.max(12, h * 0.095)}px ${FONT}`;
   g.fillText('VU', cx, cy - R * (small ? 0.5 : 0.56));
-  g.textAlign = 'left'; g.font = `700 ${Math.max(9.5, h * 0.07)}px ${FONT}`;
+  g.textAlign = 'left'; g.font = `700 11px ${FONT}`;
   g.fillText(label, 10, h - 12);
-  g.globalAlpha = 0.62; g.font = `500 ${Math.max(8, h * 0.055)}px ${FONT}`;
-  g.fillText(`0 VU = ${ref} dBFS`, 10, 13.5); g.globalAlpha = 1; g.textAlign = 'right';
+  g.textAlign = 'right'; g.globalAlpha = 0.82; g.font = `500 10.5px ${FONT}`;
+  g.fillText(w > 230 ? `0 VU = ${ref} dBFS` : `${ref} dBFS`, w - 10, h - 12); g.globalAlpha = 1;
   // Peak lamp
   g.beginPath(); g.arc(w - 13, 13, 3.4, 0, Math.PI * 2);
   g.fillStyle = peak ? t.red : 'rgba(0,0,0,0.16)';
   if (peak) { g.shadowColor = t.red; g.shadowBlur = 9; }
   g.fill(); g.shadowBlur = 0;
-  if (!small) { g.fillStyle = t.ink; g.globalAlpha = 0.5; g.font = `600 7px ${FONT}`; g.fillText('PEAK', w - 20, 13.5); g.globalAlpha = 1; }
+  if (w > 200) { g.fillStyle = t.ink; g.globalAlpha = 0.78; g.font = `600 9.5px ${FONT}`; g.fillText('PEAK', w - 21, 13.5); g.globalAlpha = 1; }
   // Needle and its hub
   const a = ang(vuFrac(db));
   g.shadowColor = 'rgba(0,0,0,0.3)'; g.shadowBlur = 4; g.shadowOffsetX = 1.5; g.shadowOffsetY = 2;
@@ -164,7 +159,7 @@ function drawBars(c: HTMLCanvasElement, t: Theme, rows: BarRow[], sc: BarScale) 
   g.textBaseline = 'middle';
   rows.forEach((r, i) => {
     const cy = top + rowH * (i + 0.5), y = cy - barH / 2;
-    g.fillStyle = t.text; g.textAlign = 'left'; g.font = `700 11px ${FONT}`;
+    g.fillStyle = t.text; g.textAlign = 'left'; g.font = `700 12px ${FONT}`;
     g.fillText(r.label, 10, cy);
     for (let x = x0; x < x1 - 1; x += SEG + GAP) {
       const db = sc.lo + ((x - x0) / (x1 - x0)) * (sc.hi - sc.lo), lit = db <= r.value;
@@ -178,7 +173,7 @@ function drawBars(c: HTMLCanvasElement, t: Theme, rows: BarRow[], sc: BarScale) 
     g.fillText(r.text, w - 10, cy);
   });
   // Scale
-  g.font = `500 10px ${FONT}`; g.textAlign = 'center';
+  g.font = `500 11px ${FONT}`; g.textAlign = 'center';
   for (const tk of sc.ticks) {
     const x = X(tk);
     g.fillStyle = t.text; g.globalAlpha = 0.5; g.fillRect(x, bottom - 2, 1, 5); g.globalAlpha = 1;
@@ -189,7 +184,7 @@ function drawBars(c: HTMLCanvasElement, t: Theme, rows: BarRow[], sc: BarScale) 
     const x = X(sc.mark);
     g.fillStyle = t.accent; g.fillRect(x - 0.75, top - 6, 1.5, bottom - top + 6);
     g.beginPath(); g.moveTo(x - 4, top - 10); g.lineTo(x + 4, top - 10); g.lineTo(x, top - 4); g.closePath(); g.fill();
-    g.font = `600 10px ${FONT}`; g.textAlign = x > w * 0.6 ? 'right' : 'left'; g.fillText(sc.markLabel ?? '', x + (x > w * 0.6 ? -8 : 8), top - 9);
+    g.font = `600 11px ${FONT}`; g.textAlign = x > w * 0.6 ? 'right' : 'left'; g.fillText(sc.markLabel ?? '', x + (x > w * 0.6 ? -8 : 8), top - 9);
   }
 }
 const dbOf = (v: number) => (v > 1e-7 ? 20 * Math.log10(v) : -120);
@@ -289,14 +284,14 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
         g.setLineDash([2, 3]);
         g.beginPath(); g.moveTo(cx - d, cy - d); g.lineTo(cx + d, cy + d); g.moveTo(cx + d, cy - d); g.lineTo(cx - d, cy + d); g.stroke();
         g.setLineDash([]);
-        g.fillStyle = theme.text; g.font = `600 10px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillStyle = theme.text; g.font = `600 11.5px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.fillText('M', cx, cy - rad - 8); g.fillText('L', cx - d - 8, cy - d - 7); g.fillText('R', cx + d + 8, cy - d - 7);
         g.fillText('+S', cx + rad + 13, cy); g.fillText('−S', cx - rad - 13, cy);
         if (live) {
           const pk = Math.max(pl, pr, 1e-4);
           gain += (Math.min(40, 0.7 / pk) - gain) * Math.min(1, dt * 2.5);
           g.save(); g.beginPath(); g.arc(cx, cy, rad, 0, Math.PI * 2); g.clip();
-          g.globalCompositeOperation = theme.light ? 'source-over' : 'lighter'; g.fillStyle = theme.trace; g.globalAlpha = theme.light ? 0.4 : 0.13;
+          g.globalCompositeOperation = theme.light ? 'source-over' : 'lighter'; g.fillStyle = theme.trace; g.globalAlpha = theme.light ? 0.42 : 0.24;
           const s = rad * gain * Math.SQRT1_2;
           for (let i = N - Math.min(N, recent * 2); i < N; i++) {
             const l = buf[2 * i], r = buf[2 * i + 1];
@@ -313,7 +308,7 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
       // ---- spectrum: 1/8-octave bands, fast attack, slow release, peak hold
       if (spec.current) {
         const { g, w, h } = setup(spec.current);
-        const F0 = 20, F1 = Math.min(20000, sr / 2), LO = -84, HI = 0, padL = 30, padB = 18, padT = 8, pw = w - padL - 8, ph = h - padB - padT;
+        const F0 = 20, F1 = Math.min(20000, sr / 2), LO = -84, HI = 0, padL = 34, padB = 21, padT = 9, pw = w - padL - 8, ph = h - padB - padT;
         if (live) {
           for (let i = 0; i < N; i++) re[i] = 0.5 * (buf[2 * i] + buf[2 * i + 1]) * HANN[i];
           fft(re, im);
@@ -335,7 +330,7 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
         g.fillStyle = theme.bg; g.beginPath(); g.roundRect(0, 0, w, h, 5); g.fill();
         const X = (f: number) => padL + (Math.log(f / F0) / Math.log(F1 / F0)) * pw;
         const Y = (db: number) => padT + (1 - Math.max(0, Math.min(1, (db - LO) / (HI - LO)))) * ph;
-        g.font = `500 10px ${FONT}`; g.textBaseline = 'middle';
+        g.font = `500 11px ${FONT}`; g.textBaseline = 'middle';
         for (const db of [0, -24, -48, -72]) {
           g.fillStyle = theme.grid; g.fillRect(padL, Y(db), pw, 1);
           g.fillStyle = theme.text; g.textAlign = 'right'; g.fillText(String(db), padL - 6, Y(db) + (db === 0 ? 4 : 0));
@@ -345,7 +340,7 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
           if (f > F1) continue;
           const major = f === 100 || f === 1000 || f === 10000, x = X(f);
           g.globalAlpha = major ? 1 : 0.45; g.fillStyle = theme.grid; g.fillRect(x, padT, 1, ph); g.globalAlpha = 1;
-          if (major || f === 20 || f === 20000) { g.fillStyle = theme.text; g.fillText(f >= 1000 ? `${f / 1000}k` : String(f), Math.max(padL + 8, Math.min(w - 14, x)), h - 8); }
+          if (major || f === 20 || f === 20000) { g.fillStyle = theme.text; g.fillText(f >= 1000 ? `${f / 1000}k` : String(f), Math.max(padL + 8, Math.min(w - 15, x)), h - 9); }
         }
         const pts = (arr: Float32Array) => { const out: [number, number][] = []; for (let b = 0; b < BANDS; b++) out.push([padL + ((b + 0.5) / BANDS) * pw, Y(arr[b])]); return out; };
         const curve = (p: [number, number][]) => {
@@ -359,8 +354,8 @@ export function Scopes({ levels }: { levels?: React.ReactNode }) {
         const fill = g.createLinearGradient(0, padT, 0, padT + ph);
         fill.addColorStop(0, theme.trace); fill.addColorStop(1, 'rgba(0,0,0,0)');
         g.globalAlpha = theme.light ? 0.22 : 0.3; g.fillStyle = fill; g.fill(); g.globalAlpha = 1;
-        g.beginPath(); curve(p); g.strokeStyle = theme.trace; g.lineWidth = 1.5; g.lineJoin = 'round'; g.stroke();
-        g.beginPath(); curve(pts(hold)); g.globalAlpha = 0.45; g.lineWidth = 1; g.stroke(); g.globalAlpha = 1;
+        g.beginPath(); curve(pts(hold)); g.strokeStyle = theme.accent; g.lineWidth = 1.2; g.lineJoin = 'round'; g.stroke();
+        g.beginPath(); curve(p); g.strokeStyle = theme.trace; g.lineWidth = 1.6; g.stroke();
         g.restore();
       }
     };

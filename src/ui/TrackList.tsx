@@ -19,13 +19,15 @@ export function TrackList({ master }: { master: Master }) {
   });
   const ddp = master.kind === 'ddp';
   const anyIsrc = master.tracks.some((t) => t.isrc);
+  const fileAlbum = !ddp && master.tracks.length > 1;
   const pause = (f: number) => `${(f / sr).toFixed(f % sr ? 2 : 0)} s`;
   return (
-    <ol className={'liner' + (playing ? ' playing-now' : '') + (ddp ? ' is-ddp' : '') + (anyIsrc ? ' has-isrc' : '')}>
+    <ol className={'liner' + (playing ? ' playing-now' : '') + (ddp ? ' is-ddp' : '') + (fileAlbum ? ' is-album' : '') + (anyIsrc ? ' has-isrc' : '')}>
       <li className="ln-head" aria-hidden="true">
         <span>No.</span><span>Title</span>
         {anyIsrc && <span>ISRC</span>}
         {ddp && <><span title="Position of the track on the disc (INDEX 01), in minutes:seconds:frames">Starts at</span><span title="Silence before the track (INDEX 00 to INDEX 01)">Pause</span></>}
+        {fileAlbum && <span title="Position of the track in the album">Starts at</span>}
         <span className="r">Length</span>
       </li>
       {master.tracks.map((t, i) => {
@@ -43,6 +45,7 @@ export function TrackList({ master }: { master: Master }) {
                 <span className={'ln-f mono' + (active && inPause ? ' on' : '')} data-label="Pause before">{t.pregapFrames > 0 ? pause(t.pregapFrames) : <i className="none">none</i>}</span>
               </>
             )}
+            {fileAlbum && <span className="ln-f mono" data-label="Starts at">{clock(t.index1 / sr)}</span>}
             <span className="ln-dur mono" data-label="Length">{clock(trackLength(master.tracks, i) / sr)}</span>
             {active && <span className="t-bar"><span ref={bar} /></span>}
           </li>

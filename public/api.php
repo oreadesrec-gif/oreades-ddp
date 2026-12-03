@@ -8,7 +8,7 @@ header('X-Content-Type-Options: nosniff');
 header('Content-Type: application/json; charset=utf-8');
 
 const SESSION_DAYS = 30;
-const MAX_BYTES = 4 * 1024 * 1024 * 1024;
+const MAX_BYTES = 12 * 1024 * 1024 * 1024; // room for a long 24-bit / 192 kHz album
 $DATA = __DIR__ . '/data';
 $MASTERS = $DATA . '/masters';
 

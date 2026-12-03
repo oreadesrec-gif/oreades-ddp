@@ -70,7 +70,7 @@ export function Disc({ master }: { master: Master }) {
           }
           return o;
         };
-        layers = { dim: make(v('--wave')), lit: make(v('--played')) };
+        layers = { dim: make(v('--ring')), lit: make(v('--played-body')) };
       }
 
       const g = c.getContext('2d')!;
@@ -78,7 +78,7 @@ export function Disc({ master }: { master: Master }) {
       g.clearRect(0, 0, size, size);
       // Disc body
       g.beginPath(); g.arc(cx, cx, R1 + 6, 0, Math.PI * 2); g.fillStyle = v('--disc'); g.fill();
-      g.lineWidth = 1; g.strokeStyle = v('--line2'); g.stroke();
+      g.lineWidth = 1; g.strokeStyle = v('--edge'); g.stroke();
       g.beginPath(); g.arc(cx, cx, R0 - 6, 0, Math.PI * 2); g.stroke();
       // Pauses
       g.fillStyle = v('--scope-grid');
@@ -95,7 +95,7 @@ export function Disc({ master }: { master: Master }) {
       const n = master.tracks.length, every = n > 60 ? 5 : 1;
       g.font = `500 ${n > 30 ? 9 : 10.5}px 'Instrument Sans Variable', system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
       const activeIdx = locate(master.tracks, pos).index;
-      const minGap = 17 / (R1 + 17); // radians between two labels
+      const minGap = 19 / (R1 + 17); // radians between two labels
       const labelAt = (i: number) => { const t = master.tracks[i]; return A((t.index1 + t.end) / 2); };
       const shown = new Set<number>([activeIdx]);
       let lastA = -Infinity;
@@ -107,20 +107,20 @@ export function Disc({ master }: { master: Master }) {
       });
       master.tracks.forEach((t, i) => {
         const a = A(t.index1), co = Math.cos(a), si = Math.sin(a);
-        g.strokeStyle = v('--scope-text'); g.lineWidth = 1;
+        g.strokeStyle = v('--edge'); g.lineWidth = 1;
         g.beginPath(); g.moveTo(cx + co * (R0 - 2), cx + si * (R0 - 2)); g.lineTo(cx + co * (R1 + 6), cx + si * (R1 + 6)); g.stroke();
         if (shown.has(i)) {
           const la = labelAt(i), active = i === activeIdx;
           g.fillStyle = active ? v('--accent') : v('--scope-text');
-          g.font = `${active ? 700 : 500} ${active ? 12 : 11}px 'Instrument Sans Variable', system-ui, sans-serif`;
+          g.font = `${active ? 700 : 500} ${active ? 13.5 : 12}px 'Instrument Sans Variable', system-ui, sans-serif`;
           g.fillText(String(t.number).padStart(2, '0'), cx + Math.cos(la) * (R1 + 17), cx + Math.sin(la) * (R1 + 17));
         }
       });
       // Playhead
       const a = A(pos);
-      g.strokeStyle = v('--accent'); g.lineWidth = 2; g.lineCap = 'round';
+      g.strokeStyle = v('--text'); g.lineWidth = 2; g.lineCap = 'round';
       g.beginPath(); g.moveTo(cx + Math.cos(a) * (R0 - 8), cx + Math.sin(a) * (R0 - 8)); g.lineTo(cx + Math.cos(a) * (R1 + 8), cx + Math.sin(a) * (R1 + 8)); g.stroke();
-      g.beginPath(); g.arc(cx + Math.cos(a) * (R1 + 8), cx + Math.sin(a) * (R1 + 8), 3.2, 0, Math.PI * 2); g.fillStyle = v('--accent'); g.fill();
+      g.beginPath(); g.arc(cx + Math.cos(a) * (R1 + 8), cx + Math.sin(a) * (R1 + 8), 3.5, 0, Math.PI * 2); g.fillStyle = v('--text'); g.fill();
 
       if (timeRef.current) {
         const t = master.tracks[locate(master.tracks, pos).index];
@@ -156,7 +156,7 @@ export function Disc({ master }: { master: Master }) {
       <canvas ref={canvas} aria-label="Album disc. Click or drag on the ring to move through the album." />
       <div className="disc-sheen" aria-hidden="true" />
       <div className="disc-center">
-        <span className="dc-k">{hover !== null ? 'Go to' : master.kind === 'ddp' ? (inPause ? 'Pause' : 'Track') : 'Playing'}</span>
+        <span className="dc-k">{hover !== null ? 'Go to' : master.tracks.length > 1 ? (inPause ? 'Pause' : 'Track') : 'Playing'}</span>
         <strong>{String(shown.number).padStart(2, '0')}</strong>
         {hover !== null ? <span className="dc-t dc-title">{shown.title || `Track ${shown.number}`}</span> : <span ref={timeRef} className="dc-t mono">00:00:00</span>}
       </div>

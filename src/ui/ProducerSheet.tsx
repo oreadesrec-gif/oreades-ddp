@@ -34,7 +34,7 @@ export function ProducerSheet({ onClose }: { onClose: () => void }) {
   const [title, setTitle] = useState(''), [artistName, setArtistName] = useState('');
   const fileRef = useRef<HTMLInputElement>(null), dirRef = useRef<HTMLInputElement>(null);
   const masterId = master?.id;
-  useEffect(() => { setTitle(master?.album.title || master?.name || ''); setArtistName(master?.album.performer ?? ''); }, [masterId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { const t0 = master?.album.title || master?.name || ''; setTitle(t0 === 'Untitled album' ? '' : t0); setArtistName(master?.album.performer ?? ''); }, [masterId]); // eslint-disable-line react-hooks/exhaustive-deps
   const pick = (files: FileList | null) => run(async () => {
     if (!files?.length) return;
     const added = await actions.importFiles(named(files));
@@ -92,7 +92,7 @@ export function ProducerSheet({ onClose }: { onClose: () => void }) {
           <h5>{!master ? 'New album' : shareId ? 'Shared album' : 'New album'}</h5>
           {!master ? (
             <>
-              <p className="muted">Import the DDP (folder or ZIP) or the audio file you want to send to an artist.</p>
+              <p className="muted">Import a DDP (folder or ZIP), or the audio files of the album: several WAV, BWF, AIFF or FLAC files of the same format become one album, one track per file, in name order.</p>
               <div className="row">
                 <button className="btn solid" disabled={working} onClick={() => fileRef.current?.click()}><Icon name="file" size={16} /> Choose files or ZIP</button>
                 {canPickFolder && <button className="btn ghost" disabled={working} onClick={() => dirRef.current?.click()}><Icon name="folder" size={16} /> Choose DDP folder</button>}
@@ -102,7 +102,7 @@ export function ProducerSheet({ onClose }: { onClose: () => void }) {
             <>
               <div className="share-head">
                 <div className="grow min0"><strong className="ellipsis">{producer.shares.find((x) => x.id === shareId)?.title ?? master.name}</strong>
-                  <span className="fine">{master.kind === 'ddp' ? `DDP · ${master.tracks.length} tracks` : master.file?.container} · {clock(master.source.frames / master.source.sampleRate)}</span></div>
+                  <span className="fine">{master.kind === 'ddp' ? `DDP · ${master.tracks.length} tracks` : master.tracks.length > 1 ? `${master.file?.container} · ${master.tracks.length} tracks` : master.file?.container} · {clock(master.source.frames / master.source.sampleRate)}</span></div>
               </div>
               <div className="linkbox">
                 <input readOnly value={server.linkFor(shareId)} onFocus={(e) => e.target.select()} aria-label="Artist link" />
@@ -114,9 +114,9 @@ export function ProducerSheet({ onClose }: { onClose: () => void }) {
             </>
           ) : (
             <>
-              <span className="fine">{master.kind === 'ddp' ? `DDP · ${master.tracks.length} tracks` : master.file?.container} · {clock(master.source.frames / master.source.sampleRate)} · imported and checked on this device</span>
+              <span className="fine">{master.kind === 'ddp' ? `DDP · ${master.tracks.length} tracks` : master.tracks.length > 1 ? `${master.file?.container} · ${master.tracks.length} tracks` : master.file?.container} · {clock(master.source.frames / master.source.sampleRate)} · imported and checked on this device</span>
               <div className="grid2">
-                <label className="field"><span>Album title</span><input value={title} onChange={(e) => setTitle(e.target.value)} /></label>
+                <label className="field"><span>Album title</span><input value={title} placeholder="Name this album" onChange={(e) => setTitle(e.target.value)} /></label>
                 <label className="field"><span>Artist</span><input value={artistName} onChange={(e) => setArtistName(e.target.value)} /></label>
               </div>
               {progress
@@ -137,7 +137,7 @@ export function ProducerSheet({ onClose }: { onClose: () => void }) {
                 <li key={s.id}>
                   <div className="grow min0">
                     <strong className="ellipsis">{s.title}</strong>
-                    <span className="fine">{[s.artist, s.kind === 'ddp' ? `DDP · ${s.tracks} tracks` : 'Audio file', clock(s.duration), fmtBytes(s.size), new Date(s.created * 1000).toLocaleDateString('en-GB')].filter(Boolean).join(' · ')}</span>
+                    <span className="fine">{[s.artist, s.kind === 'ddp' ? `DDP · ${s.tracks} tracks` : s.tracks > 1 ? `Audio album · ${s.tracks} tracks` : 'Audio file', clock(s.duration), fmtBytes(s.size), new Date(s.created * 1000).toLocaleDateString('en-GB')].filter(Boolean).join(' · ')}</span>
                   </div>
                   {confirm === s.id ? (
                     <>

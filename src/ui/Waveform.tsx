@@ -28,15 +28,13 @@ export function buildMips(w: Wave): Mip[] {
   return mips;
 }
 
-const C = { played: '', bg: '', lane: '', wave: '', trace: '', head: '', marker: '', pause: '', grid: '', text: '', clip: '', flag: '', flagInk: '' };
+const C = { bg: '', env: '', body: '', pEnv: '', pBody: '', head: '', edge: '', pause: '', grid: '', text: '', clip: '', flag: '', flagInk: '', accent: '', accentInk: '' };
 function readColors() {
   const cs = getComputedStyle(document.documentElement), v = (n: string) => cs.getPropertyValue(n).trim();
-  C.bg = v('--scope-bg'); C.wave = v('--wave'); C.trace = v('--trace'); C.head = v('--text'); C.grid = v('--scope-grid');
-  C.text = v('--scope-text'); C.clip = v('--bad'); C.flag = v('--sel'); C.flagInk = v('--sel-ink');
-  C.played = v('--played');
-  C.lane = 'rgba(255,255,255,0.018)'; C.marker = v('--scope-text'); C.pause = v('--scope-grid');
+  C.bg = v('--scope-bg'); C.env = v('--wave'); C.body = v('--wave-body'); C.pEnv = v('--played'); C.pBody = v('--played-body');
+  C.head = v('--text'); C.edge = v('--edge'); C.grid = v('--scope-grid'); C.pause = v('--scope-grid'); C.text = v('--scope-text');
+  C.clip = v('--bad'); C.flag = v('--sel'); C.flagInk = v('--sel-ink'); C.accent = v('--accent'); C.accentInk = v('--accent-ink');
 }
-const brand = (_g: CanvasRenderingContext2D, _w: number) => C.played;
 const STEPS = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1200];
 
 function timeLabel(sec: number, step: number): string {
@@ -139,16 +137,14 @@ export function Waveform({ master }: { master: Master }) {
       const useRaw = ensureRaw();
       const themeKey = document.documentElement.dataset.theme ?? '';
       if (themeKey !== lastTheme) { lastTheme = themeKey; readColors(); }
-      const sig = [themeKey, pos | 0, v.left, v.fpp, W, H, mp ? 1 : 0, m.analysisProgress ?? -1, raw.current.version, useRaw, m.id, m.analysis?.clipCount].join('|');
+      const sig = [themeKey, st.trackIndex, m.analysis?.loudness ? 1 : 0, pos | 0, v.left, v.fpp, W, H, mp ? 1 : 0, m.analysisProgress ?? -1, raw.current.version, useRaw, m.id, m.analysis?.clipCount].join('|');
       if (sig === lastSig) return;
       lastSig = sig;
       const g = main.getContext('2d')!, d = dpr();
       g.setTransform(d, 0, 0, d, 0, 0);
       g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
-      const roomy = H > 170, rulerH = roomy ? 42 : 22, laneGap = 2, laneH = (H - rulerH - laneGap) / 2;
+      const roomy = H > 170, rulerH = roomy ? 48 : 31, laneGap = 1, laneH = (H - rulerH - laneGap) / 2;
       const laneY = [rulerH, rulerH + laneH + laneGap];
-      g.fillStyle = C.lane;
-      g.fillRect(0, laneY[0], W, laneH); g.fillRect(0, laneY[1], W, laneH);
       const X = (f: number) => (f - v.left) / v.fpp;
       const right = v.left + W * v.fpp;
 
@@ -159,14 +155,17 @@ export function Waveform({ master }: { master: Master }) {
         g.fillRect(X(t.index0), rulerH, Math.max(1, X(t.index1) - X(t.index0)), H - rulerH);
       }
 
-      // Waveform
+      // Waveform: the peak envelope, with a brighter loudness body inside it
       const headX = X(pos);
-      const played = new Path2D(), rest = new Path2D();
-      const half = laneH / 2 - 2;
-      const col = (x: number, lane: number, mn: number, mx: number, wd = 1) => {
+      const pEnv = new Path2D(), pBody = new Path2D(), rEnv = new Path2D(), rBody = new Path2D();
+      const half = laneH / 2 - 3;
+      const an = m.analysis;
+      const hop = an?.hop ?? 0, energy = an?.loudness ? an.energy : null;
+      const twoTone = !!energy && hop > 0 && v.fpp >= hop / 4;
+      const col = (x: number, lane: number, mn: number, mx: number, body: boolean) => {
         const cy = laneY[lane] + laneH / 2;
         const y0 = cy - mx * half, y1 = cy - mn * half;
-        (x < headX ? played : rest).rect(x, y0, wd, Math.max(1, y1 - y0));
+        (x < headX ? (body ? pBody : pEnv) : (body ? rBody : rEnv)).rect(x, y0, 1, Math.max(1, y1 - y0));
       };
       if (useRaw && raw.current.data.length) {
         const r = raw.current;
@@ -179,7 +178,7 @@ export function Waveform({ master }: { master: Master }) {
               const l = r.data[2 * (f - r.start)], rr = r.data[2 * (f - r.start) + 1];
               if (l < a) a = l; if (l > b) b = l; if (rr < c) c = rr; if (rr > e) e = rr;
             }
-            if (b >= a) { col(x, 0, a, b); col(x, 1, c, e); }
+            if (b >= a) { col(x, 0, a, b, true); col(x, 1, c, e, true); }
           }
         } else {
           // Sample-level view: draw the actual sample points.
@@ -191,9 +190,9 @@ export function Waveform({ master }: { master: Master }) {
               const y = cy - r.data[2 * (f - r.start) + lane] * half;
               if (f === f0) g.moveTo(X(f), y); else g.lineTo(X(f), y);
             }
-            g.strokeStyle = brand(g, W); g.lineWidth = 1.5; g.stroke();
+            g.strokeStyle = C.body; g.lineWidth = 1.5; g.stroke();
             if (v.fpp < 0.25) {
-              g.fillStyle = C.trace;
+              g.fillStyle = C.head;
               for (let f = f0; f < f1; f++) g.fillRect(X(f) - 1.5, cy - r.data[2 * (f - r.start) + lane] * half - 1.5, 3, 3);
             }
           }
@@ -211,63 +210,78 @@ export function Waveform({ master }: { master: Master }) {
             if (L.minL[k] < a) a = L.minL[k]; if (L.maxL[k] > b) b = L.maxL[k];
             if (L.minR[k] < c) c = L.minR[k]; if (L.maxR[k] > e) e = L.maxR[k];
           }
-          col(x, 0, a / 32767, b / 32767); col(x, 1, c / 32767, e / 32767);
+          if (twoTone) {
+            col(x, 0, a / 32767, b / 32767, false); col(x, 1, c / 32767, e / 32767, false);
+            // Loudness body: mean K-weighted level over this column, never taller than the peaks
+            const i0 = Math.floor((v.left + x * v.fpp) / hop), i1 = Math.min(energy!.length, Math.max(i0 + 1, Math.ceil((v.left + (x + 1) * v.fpp) / hop)));
+            let sum = 0;
+            for (let k = i0; k < i1; k++) sum += energy![k];
+            const rms = i1 > i0 ? Math.sqrt(sum / (i1 - i0) / 2) : 0;
+            const bl = Math.min(Math.max(-a, b) / 32767, rms), br = Math.min(Math.max(-c, e) / 32767, rms);
+            if (bl > 0.003) col(x, 0, -bl, bl, true);
+            if (br > 0.003) col(x, 1, -br, br, true);
+          } else { col(x, 0, a / 32767, b / 32767, true); col(x, 1, c / 32767, e / 32767, true); }
         }
       }
-      g.fillStyle = C.wave; g.fill(rest);
-      g.fillStyle = brand(g, W); g.fill(played);
+      g.fillStyle = C.env; g.fill(rEnv); g.fillStyle = C.body; g.fill(rBody);
+      g.fillStyle = C.pEnv; g.fill(pEnv); g.fillStyle = C.pBody; g.fill(pBody);
       g.fillStyle = C.grid;
       g.fillRect(0, laneY[0] + laneH / 2, W, 1); g.fillRect(0, laneY[1] + laneH / 2, W, 1);
+      g.fillStyle = C.edge; g.fillRect(0, laneY[1] - laneGap, W, laneGap);
 
       // Clipping markers
-      const an = m.analysis;
       if (an?.clips.length) {
         g.fillStyle = C.clip;
         for (const c of an.clips) {
           if (c.frame + c.length < v.left || c.frame > right) continue;
-          g.fillRect(X(c.frame) - 0.5, laneY[c.channel] + 1, Math.max(2, c.length / v.fpp), 4);
+          const cw = Math.max(3, c.length / v.fpp);
+          g.fillStyle = C.head; g.fillRect(X(c.frame) - 1.5, laneY[c.channel], cw + 2, 7);
+          g.fillStyle = C.clip; g.fillRect(X(c.frame) - 0.5, laneY[c.channel] + 1, cw, 5);
         }
       }
 
       // Ruler
-      g.font = "10px 'Instrument Sans Variable', system-ui, sans-serif";
+      const SANS = "'Instrument Sans Variable', system-ui, sans-serif";
+      g.font = `500 11.5px ${SANS}`;
       g.textBaseline = 'middle';
-      const step = STEPS.find((s) => (s * sr) / v.fpp >= 84) ?? 1200;
+      const step = STEPS.find((s) => (s * sr) / v.fpp >= 92) ?? 1200;
       const t0 = Math.ceil((v.left / sr + absOffset) / step) * step;
       for (let t = t0; ; t += step) {
         const x = X((t - absOffset) * sr);
         if (x > W) break;
-        g.fillStyle = C.grid; g.fillRect(x, 14, 1, H - 14);
-        g.fillStyle = C.text; g.fillText(timeLabel(t, step), x + 4, 8);
+        g.fillStyle = C.grid; g.fillRect(x, 0, 1, H);
+        g.fillStyle = C.text; g.fillText(timeLabel(t, step), x + 5, 9);
       }
 
-      // Track markers
-      g.font = "600 10px 'Instrument Sans Variable', system-ui, sans-serif";
-      for (const t of m.tracks) {
+      // Track markers: a numbered flag, and the title when there is room
+      const fh = roomy ? 18 : 15, fy = rulerH - fh - 3;
+      m.tracks.forEach((t, ti) => {
         const x = X(t.index1);
-        if (x < -40 || x > W) continue;
-        g.fillStyle = C.marker; g.fillRect(x, rulerH - 9, 1, H - rulerH + 9);
+        if (x < -60 || x > W) return;
+        const current = ti === st.trackIndex;
+        g.fillStyle = C.edge; g.fillRect(x, fy, 1, H - fy);
         const label = String(t.number).padStart(2, '0');
-        const tw = g.measureText(label).width + 8;
-        g.fillStyle = C.flag; g.beginPath(); g.roundRect(x, rulerH - 9, tw, 14, [0, 4, 4, 0]); g.fill();
-        g.fillStyle = C.flagInk; g.fillText(label, x + 4, rulerH - 1.5);
-        // Track title next to its flag, when there is room before the next marker
+        g.font = `700 11.5px ${SANS}`;
+        const tw = g.measureText(label).width + 10;
+        g.fillStyle = current ? C.accent : C.flag; g.beginPath(); g.roundRect(x, fy, tw, fh, [0, 3, 3, 0]); g.fill();
+        g.fillStyle = current ? C.accentInk : C.flagInk; g.fillText(label, x + 5, fy + fh / 2 + 0.5);
         if (roomy && t.title) {
           const room = Math.min(W, X(t.end)) - (x + tw) - 14;
-          if (room > 34) {
+          if (room > 38) {
             let title = t.title;
-            g.font = "500 11.5px 'Instrument Sans Variable', system-ui, sans-serif";
+            g.font = `${current ? 600 : 500} 12.5px ${SANS}`;
             if (g.measureText(title).width > room) { while (title.length > 1 && g.measureText(title + '…').width > room) title = title.slice(0, -1); title += '…'; }
-            g.fillStyle = t.index1 <= pos && pos < t.end ? C.head : C.text; g.fillText(title, Math.max(x, 0) + tw + 7, rulerH - 1.5);
-            g.font = "600 10px 'Instrument Sans Variable', system-ui, sans-serif";
+            g.fillStyle = current ? C.head : C.text; g.fillText(title, Math.max(x, 0) + tw + 7, fy + fh / 2 + 0.5);
           }
         }
-      }
+      });
 
       // Playhead
-      if (headX >= 0 && headX <= W) {
-        g.globalAlpha = 0.14; g.fillStyle = C.trace; g.fillRect(Math.round(headX) - 3, 0, 7, H);
-        g.globalAlpha = 1; g.fillStyle = C.trace; g.fillRect(Math.round(headX), 0, 2, H);
+      if (headX >= -2 && headX <= W + 2) {
+        const hx = Math.round(headX);
+        g.globalAlpha = 0.16; g.fillStyle = C.head; g.fillRect(hx - 3, rulerH, 8, H - rulerH); g.globalAlpha = 1;
+        g.fillStyle = C.head; g.fillRect(hx, 0, 2, H);
+        g.beginPath(); g.moveTo(hx - 5, 0); g.lineTo(hx + 7, 0); g.lineTo(hx + 1, 9); g.closePath(); g.fill();
       }
 
       if (!mp && !(useRaw && raw.current.data.length)) {
@@ -295,15 +309,15 @@ export function Waveform({ master }: { master: Master }) {
           const hgt = Math.max(1, (pk / 32767) * (OH - 6));
           (x < hx ? p1 : p2).rect(x, (OH - hgt) / 2, 1, hgt);
         }
-        o.fillStyle = C.wave; o.fill(p2); o.fillStyle = brand(o, OW); o.fill(p1);
+        o.fillStyle = C.env; o.fill(p2); o.fillStyle = C.pBody; o.fill(p1);
       }
-      for (const t of m.tracks) { o.fillStyle = C.marker; o.fillRect((t.index1 / frames) * OW, 0, 1, OH); }
+      for (const t of m.tracks) { o.fillStyle = C.edge; o.fillRect((t.index1 / frames) * OW, 0, 1, OH); }
       const vx = (v.left / frames) * OW, vw = Math.max(3, ((W * v.fpp) / frames) * OW);
       if (vw < OW - 1) {
         o.globalAlpha = 0.12; o.fillStyle = C.head; o.fillRect(vx, 0, vw, OH); o.globalAlpha = 1;
-        o.strokeStyle = C.marker; o.lineWidth = 1; o.strokeRect(vx + 0.5, 0.5, vw - 1, OH - 1);
+        o.strokeStyle = C.text; o.lineWidth = 1; o.strokeRect(vx + 0.5, 0.5, vw - 1, OH - 1);
       }
-      o.fillStyle = C.trace; o.fillRect((pos / frames) * OW, 0, 2, OH);
+      o.fillStyle = C.head; o.fillRect((pos / frames) * OW, 0, 2, OH);
     };
 
     const loop = () => { draw(); rafId = requestAnimationFrame(loop); };
