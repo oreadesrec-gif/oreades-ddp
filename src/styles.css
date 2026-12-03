@@ -1330,3 +1330,10 @@ body { font-size: 15px; }
 .tn-time { font: 600 12px var(--sans); font-variant-numeric: tabular-nums; color: var(--accent); white-space: nowrap; padding: 2px 0; text-decoration: underline; text-underline-offset: 3px; }
 .tn-text { font-size: 13.5px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
 @media (max-width: 860px) { .wave-comment span { display: none; } .wave-note { left: 12px !important; right: 12px; top: auto !important; bottom: calc(190px + env(safe-area-inset-bottom)); width: auto; max-width: none; } }
+
+/* Player bar: a lighter, raised surface so it reads as the main control */
+:root, [data-theme='ink'] { --tp-bg: #3a3b43; --tp-bg2: #32333a; --tp-line: #55565f; --tp-muted: #c4c2bb; }
+[data-theme='paper'] { --tp-bg: #fbfaf6; --tp-bg2: #f4f2ec; --tp-line: #cfcbc0; --tp-muted: #55534c; }
+.transport { background: linear-gradient(180deg, var(--tp-bg), var(--tp-bg2)); border-top: 1px solid var(--tp-line); box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 -16px 36px var(--shadow); backdrop-filter: none; }
+.transport .tp-label, .transport .tp-abs { color: var(--tp-muted); }
+.tp-progress { background: var(--scope-bg); height: 4px; top: -3px; }
