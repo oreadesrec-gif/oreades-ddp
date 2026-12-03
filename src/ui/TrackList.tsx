@@ -2,7 +2,6 @@ import { useRef } from 'react';
 import { actions, transport, useStore } from '../state/store';
 import type { Master } from '../core/types';
 import { clock, isrcPretty, msf, trackLength } from '../core/util';
-import { Icon } from './Icon';
 import { useRaf } from './hooks';
 
 export function TrackList({ master }: { master: Master }) {
@@ -35,8 +34,6 @@ export function TrackList({ master }: { master: Master }) {
                 {t.isrc && <span title="ISRC">{isrcPretty(t.isrc)}</span>}
                 {t.pregapFrames > 0 && <span className={active && inPause ? 'on' : ''} title="Silence before this track">gap {(t.pregapFrames / sr).toFixed(t.pregapFrames % sr ? 2 : 0)} s</span>}
                 {t.preEmphasis && <span className="warn">pre-emphasis</span>}
-                {i > 0 && <button className="ln-trans" onClick={(e) => { e.stopPropagation(); actions.playTransition(i); }} title={`Plays the last 5 seconds of track ${master.tracks[i - 1].number}, then continues into this one`}>
-                  <Icon name="play" size={9} /> hear the transition from {String(master.tracks[i - 1].number).padStart(2, '0')}</button>}
               </span>
             </span>
             <span className="ln-lead" aria-hidden="true" />

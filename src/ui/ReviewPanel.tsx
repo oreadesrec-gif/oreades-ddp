@@ -8,7 +8,6 @@ import { Icon } from './Icon';
 
 const STEPS: { title: string; text: string }[] = [
   { title: 'Listen to the whole album, in order', text: 'This is exactly what will be pressed: same order, same silences between songs.' },
-  { title: 'Check every transition', text: 'Under each title, “hear the transition” plays the last 5 seconds of the previous track and carries on into this one, so you can hear that no ending or beginning is cut.' },
   { title: 'Check titles, order and spelling', text: 'Compare with your artwork and label copy. CD-Text only allows simple characters, so some accents may be simplified.' },
   { title: 'Check the codes', text: 'ISRC of each track and the barcode (UPC / EAN) must match your paperwork.' },
 ];
@@ -22,7 +21,7 @@ export function statusOf(fb?: Feedback[]): { key: 'approved' | 'changes' | 'wait
 function ArtistReview({ master, shareId }: { master: Master; shareId: string }) {
   const key = 'ddp-pocket-review-' + shareId;
   const saved = (() => { try { return JSON.parse(localStorage.getItem(key) ?? '{}'); } catch { return {}; } })();
-  const [checked, setChecked] = useState<boolean[]>(saved.checked ?? STEPS.map(() => false));
+  const [checked, setChecked] = useState<boolean[]>(Array.isArray(saved.checked) && saved.checked.length === STEPS.length ? saved.checked : STEPS.map(() => false));
   const [name, setName] = useState<string>(saved.name ?? '');
   const [message, setMessage] = useState('');
   const [sent, setSent] = useState<Feedback | null>(saved.sent ?? null);
