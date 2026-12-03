@@ -81,7 +81,9 @@ function drawVu(c: HTMLCanvasElement, t: Theme, db: number, label: string, peak:
 
   // Geometry: pivot below the face, a wide shallow arc
   const SPAN = (43 * Math.PI) / 180;
-  const R = Math.min(h * 0.86, (w * 0.5 - 25) / Math.sin(SPAN)), cx = w / 2, cy = Math.min(h * 1.07, h * 0.3 + R);
+  const Rw = (w * 0.5 - 25) / Math.sin(SPAN), narrow = Rw < h * 0.86;
+  // Narrow faces: the whole movement (scale, needle, pivot) sits inside the face.
+  const R = Math.min(h * 0.86, Rw), cx = w / 2, cy = narrow ? Math.round(h * 0.5 + R * 0.56) : Math.min(h * 1.07, h * 0.3 + R);
   const ang = (f: number) => -Math.PI / 2 - SPAN + 2 * SPAN * f;
   const P = (f: number, r: number): [number, number] => [cx + Math.cos(ang(f)) * r, cy + Math.sin(ang(f)) * r];
   const f0 = vuFrac(0), small = R * 2 * SPAN < 165;
@@ -110,7 +112,7 @@ function drawVu(c: HTMLCanvasElement, t: Theme, db: number, label: string, peak:
   for (const m of VU_MAJOR) {
     const f = vuFrac(m), [x0, y0] = P(f, R), [x1, y1] = P(f, R + 7);
     g.strokeStyle = m > 0 ? t.red : t.ink; g.lineWidth = 1.3; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
-    if (small && (m === -7 || m === -2 || m === -1 || m === 1 || m === 2)) continue;
+    if (small && (m === -10 || m === -7 || m === -3 || m === -2 || m === -1 || m === 1 || m === 2)) continue;
     const [tx, ty] = P(f, R + 15);
     g.fillStyle = m > 0 ? t.red : t.ink; g.fillText(m > 0 ? `+${m}` : String(Math.abs(m)), tx, ty);
   }
@@ -135,7 +137,9 @@ function drawVu(c: HTMLCanvasElement, t: Theme, db: number, label: string, peak:
   g.shadowColor = 'transparent'; g.shadowBlur = 0; g.shadowOffsetX = 0; g.shadowOffsetY = 0;
   const hub = g.createLinearGradient(0, h - h * 0.2, 0, h);
   hub.addColorStop(0, '#2c2722'); hub.addColorStop(1, '#0e0c0a');
-  g.fillStyle = hub; g.beginPath(); g.ellipse(cx, h + 2, Math.min(w * 0.11, 30), Math.min(h * 0.12, 24), 0, Math.PI, 0); g.fill();
+  g.fillStyle = hub; g.beginPath();
+  if (narrow) g.arc(cx, cy, 6.5, 0, Math.PI * 2); else g.ellipse(cx, h + 2, Math.min(w * 0.11, 30), Math.min(h * 0.12, 24), 0, Math.PI, 0);
+  g.fill();
   // Glass
   const gl = g.createLinearGradient(0, 0, 0, h * 0.5);
   gl.addColorStop(0, 'rgba(255,255,255,0.12)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
