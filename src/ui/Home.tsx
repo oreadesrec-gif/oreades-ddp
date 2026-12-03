@@ -100,7 +100,8 @@ export function Home({ onOpen, onOpenFolder }: { onOpen: () => void; onOpenFolde
               <div className="ac-main">
                 <strong className="ellipsis">{s.title}</strong>
                 <span className="muted ellipsis">{s.artist || '—'}</span>
-                <span><span className={'badge b-' + statusOf(s.feedback).key}>{statusOf(s.feedback).label}</span></span>
+                <span className="row"><span className={'badge b-' + statusOf(s.feedback).key}>{statusOf(s.feedback).label}</span>
+                  {!s.streamable && <span className="badge b-changes" title="Shared with an earlier version: it must be downloaded in full before playing, which is slow and can fail on phones. Delete it and share it again to make it open instantly.">Share again for instant opening</span>}</span>
                 <span className="fine">{[s.kind === 'ddp' ? `DDP · ${s.tracks} tracks` : 'Audio file', clock(s.duration), fmtBytes(s.size), new Date(s.created * 1000).toLocaleDateString('en-GB')].join(' · ')}</span>
               </div>
               <div className="ac-actions">

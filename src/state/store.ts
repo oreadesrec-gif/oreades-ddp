@@ -385,20 +385,27 @@ export const actions = {
           masters = [m];
         } else {
           if (!blob) {
-            const res = await fetch(server.fileUrl(id));
-            if (!res.ok || !res.body) throw new Error('This link is no longer available.');
-            const reader = res.body.getReader();
-            const blobs: Blob[] = [];
-            let pending: BlobPart[] = [], bytes = 0, got = 0;
-            for (;;) {
-              const { done, value } = await reader.read();
-              if (done) break;
-              pending.push(value); bytes += value.length; got += value.length;
-              if (bytes > 16 << 20) { blobs.push(new Blob(pending)); pending = []; bytes = 0; }
-              set({ busy: { label: `Downloading ${info!.title}`, fraction: got / info!.size } });
+            // Older share without a manifest: the whole master has to be downloaded first.
+            try {
+              const res = await fetch(server.fileUrl(id));
+              if (!res.ok || !res.body) throw new Error('This link is no longer available.');
+              const reader = res.body.getReader();
+              const blobs: Blob[] = [];
+              let pending: BlobPart[] = [], bytes = 0, got = 0;
+              for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                pending.push(value); bytes += value.length; got += value.length;
+                if (bytes > 16 << 20) { blobs.push(new Blob(pending)); pending = []; bytes = 0; }
+                set({ busy: { label: `Downloading ${info!.title}`, fraction: got / info!.size } });
+              }
+              blobs.push(new Blob(pending));
+              blob = new Blob(blobs);
+            } catch (e) {
+              if (!(e instanceof TypeError)) throw e;
+              throw new Error(`"${info!.title}" was shared with an earlier version of DDP Pocket and must be downloaded in full (${Math.round(info!.size / 1e6)} MB), which this device or connection could not complete. ` +
+                (asArtist ? 'Ask the studio to share it again: it will then open instantly.' : 'Delete it and share it again from a computer: it will then open instantly, on phones too.'));
             }
-            blobs.push(new Blob(pending));
-            blob = new Blob(blobs);
           }
           masters = await actions.importFiles([{ name: info!.name, blob }]);
           if (!masters.length) throw new Error(get().errors[0] ?? 'This master could not be opened.');
