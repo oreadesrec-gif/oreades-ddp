@@ -13,7 +13,7 @@ import { getToken, packFiles, server, ServerError, type SharedMaster } from '../
 export type Panel = 'tracks' | 'scope' | 'meters' | 'qc' | 'ab' | 'info';
 export type Look = 'studio' | 'phosphor' | 'signal';
 export const LOOKS: { id: Look; name: string; swatch: string }[] = [
-  { id: 'studio', name: 'Studio', swatch: 'linear-gradient(135deg, #f3ead2 0 45%, #f0a53c 45% 60%, #0c0b0a 60%)' },
+  { id: 'studio', name: 'Heritage', swatch: 'linear-gradient(135deg, #f2e8cf 0 45%, #e0a04a 45% 60%, #100d0a 60%)' },
   { id: 'phosphor', name: 'Phosphor', swatch: 'linear-gradient(135deg, #10201a 0 45%, #6ff0ae 45% 60%, #050907 60%)' },
   { id: 'signal', name: 'Signal', swatch: 'linear-gradient(135deg, #ececea 0 45%, #ff5b2e 45% 60%, #0f1011 60%)' },
 ];

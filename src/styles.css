@@ -1,14 +1,16 @@
 /* DDP Pocket — every colour comes from the theme tokens below. */
 :root, [data-theme='studio'] {
-  /* Studio: warm analogue console — ivory dials, amber phosphor */
-  --bg: #0c0b0a; --surface: #151311; --text: #f1ebe0; --muted: #a79f92; --faint: #71695d;
-  --accent: #f0a53c; --accent-ink: #1a1106; --sel: #f1ebe0; --sel-ink: #14110d;
-  --trace: #ffb658; --wave: rgba(214,200,176,.26); --glow: rgba(240,165,60,.14);
-  --dial-face: #f3ead2; --dial-face2: #d8c9a2; --dial-ink: #2b2417; --dial-red: #c33a2b; --dial-needle: #1b1610;
-  --scope-bg: #100e0b; --scope-grid: rgba(240,225,195,.09); --scope-text: rgba(225,212,188,.5);
-  --good: #84c79b; --warn: #e2b25e; --bad: #e57468; --info: #93aecb;
+  /* Heritage: modern layout, vintage materials — espresso panels, ivory backlit dials, amber lamp, serif titles */
+  --bg: #0f0c09; --surface: #19150f; --text: #f0e7d6; --muted: #ab9f8b; --faint: #776c5b;
+  --accent: #e0a04a; --accent-ink: #1c1205; --sel: #efe5d0; --sel-ink: #17120b;
+  --trace: #f0b25c; --wave: rgba(214,198,170,.25); --glow: rgba(224,160,74,.16);
+  --dial-face: #f4ebd3; --dial-face2: #dccb9f; --dial-ink: #2a2216; --dial-red: #b8392b; --dial-needle: #1a140d;
+  --scope-bg: #120f0b; --scope-grid: rgba(240,222,190,.09); --scope-text: rgba(226,210,182,.5);
+  --good: #8cc49a; --warn: #e0b060; --bad: #e0705f; --info: #9bb3c9;
+  --display: 'Fraunces Variable', 'Iowan Old Style', Georgia, serif; --display-weight: 500; --legend: .16em; --grain: .07;
 }
 [data-theme='phosphor'] {
+  --display: var(--sans); --display-weight: 600; --legend: .08em; --grain: 0;
   /* Phosphor: oscilloscope green on deep black */
   --bg: #050907; --surface: #0b1310; --text: #dcebe3; --muted: #8fa89b; --faint: #5d7468;
   --accent: #6ff0ae; --accent-ink: #03130b; --sel: #6ff0ae; --sel-ink: #03130b;
@@ -18,6 +20,7 @@
   --good: #6ff0ae; --warn: #e8c66a; --bad: #ff7a66; --info: #8fc7e8;
 }
 [data-theme='signal'] {
+  --display: var(--sans); --display-weight: 600; --legend: .08em; --grain: 0;
   /* Signal: neutral graphite, light instrument faces, one signal-orange accent */
   --bg: #0f1011; --surface: #17181a; --text: #f3f3f1; --muted: #a3a4a6; --faint: #6d6e71;
   --accent: #ff5b2e; --accent-ink: #1a0803; --sel: #f3f3f1; --sel-ink: #101112;
@@ -146,7 +149,7 @@ h1, h2, h3, h4, h5, p { margin: 0; }
 
 /* Live instruments */
 .scopes { flex: none; display: grid; gap: var(--gap); }
-.scopes.strip { grid-template-columns: minmax(280px, 1.25fr) minmax(170px, .7fr) minmax(260px, 1.6fr); height: clamp(120px, 17vh, 168px); }
+.scopes.strip { grid-template-columns: minmax(280px, 1.25fr) minmax(170px, .7fr) minmax(260px, 1.6fr); height: clamp(144px, 19vh, 184px); }
 .scopes.stack { grid-template-columns: 1fr; padding: 12px; }
 .scope { min-height: 0; min-width: 0; border-radius: var(--r); position: relative; }
 .scope canvas { width: 100%; height: 100%; display: block; }
@@ -377,3 +380,30 @@ textarea { resize: vertical; }
 .track { cursor: pointer; }
 .t-trans { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; color: var(--faint); flex: none; }
 button.t-trans:hover { background: var(--t16); color: var(--text); }
+
+/* Display type, engraved legends and material details (strongest in the Heritage look) */
+.album h2, .dash-head h1, .hero h1, .sheet h3, .signin h2, .ac-main strong, .tp-title { font-family: var(--display); font-weight: var(--display-weight); letter-spacing: -.01em; }
+.album h2 { font-size: 23px; } .dash-head h1 { font-size: 40px; } .tp-title { font-size: 16.5px; }
+.thead, .tp-label, .panel-body h4, .sheet-body h5, .saved h5, .r-label, .b-label { letter-spacing: var(--legend); }
+.r-label, .b-label { text-transform: uppercase; font-size: 9.5px; color: var(--faint); }
+.app::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 0; opacity: var(--grain); mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.app > * { position: relative; z-index: 1; }
+.app > .modal, .app > .busy { position: fixed; z-index: 60; } .app > .dropveil { position: absolute; z-index: 50; }
+.card, .wave, .scope, .transport { box-shadow: inset 0 1px 0 var(--t10), 0 10px 30px rgba(0,0,0,.28); }
+.scope.gonio, .scope.spectrum, .wave { box-shadow: inset 0 1px 0 var(--t7), inset 0 0 40px rgba(0,0,0,.45), 0 10px 30px rgba(0,0,0,.28); }
+/* Transport: a machined control */
+.tp-play { background: radial-gradient(circle at 35% 28%, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent) 55%, color-mix(in srgb, var(--accent) 72%, #000));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -3px 6px rgba(0,0,0,.25), 0 0 0 4px var(--surface), 0 0 0 5px var(--line2), 0 10px 26px var(--glow); }
+.tp-play:hover { background: radial-gradient(circle at 35% 28%, color-mix(in srgb, var(--accent) 70%, #fff), var(--accent) 55%, color-mix(in srgb, var(--accent) 72%, #000)); }
+.tp-clock { text-shadow: 0 0 18px var(--glow); }
+/* Meter switch */
+.scope.vu { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 8px; cursor: default; }
+.meter-switch { display: flex; gap: 2px; align-self: flex-start; padding: 2px; border-radius: 99px; background: var(--t7); }
+.meter-switch button { height: 20px; padding: 0 9px; border-radius: 99px; font: 600 9.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.meter-switch button:hover { color: var(--text); }
+.meter-switch button.on { background: var(--sel); color: var(--sel-ink); }
+.vu-faces { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; cursor: pointer; }
+.vu-faces.single { grid-template-columns: 1fr; cursor: default; }
+.vu-faces canvas { border-radius: 12px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25), 0 0 22px var(--glow), 0 6px 18px rgba(0,0,0,.35); min-height: 0; }
+.scopes.stack .scope.vu { height: 190px; }

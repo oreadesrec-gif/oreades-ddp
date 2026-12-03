@@ -1,7 +1,15 @@
 // Live instruments: VU meters, goniometer with phase correlation, spectrum analyser.
 // They read the audio that is actually being played (engine.peek).
-import { useEffect, useRef } from 'react';
-import { engine } from '../state/store';
+import { useEffect, useRef, useState } from 'react';
+import { activeMaster, engine, transport, useStore } from '../state/store';
+import { integratedLoudness, momentaryAt, shortTermAt } from '../core/analysis';
+
+type MeterMode = 'vu' | 'peak' | 'lufs';
+const MODES: { id: MeterMode; label: string; title: string }[] = [
+  { id: 'vu', label: 'VU', title: 'VU meters: average level, 300 ms' },
+  { id: 'peak', label: 'Peak', title: 'Peak and RMS level per channel, in dBFS' },
+  { id: 'lufs', label: 'LUFS', title: 'Momentary and short-term loudness' },
+];
 
 const N = 4096; // analysis window (frames)
 
@@ -29,10 +37,10 @@ function fft(re: Float32Array, im: Float32Array) {
   }
 }
 
-interface Theme { face: string; face2: string; ink: string; red: string; trace: string; grid: string; text: string; bg: string; needle: string }
+interface Theme { display: string; face: string; face2: string; ink: string; red: string; trace: string; grid: string; text: string; bg: string; needle: string }
 function readTheme(el: HTMLElement): Theme {
   const cs = getComputedStyle(el), v = (n: string) => cs.getPropertyValue(n).trim();
-  return { face: v('--dial-face'), face2: v('--dial-face2'), ink: v('--dial-ink'), red: v('--dial-red'), trace: v('--trace'), grid: v('--scope-grid'), text: v('--scope-text'), bg: v('--scope-bg'), needle: v('--dial-needle') };
+  return { display: v('--display') || 'sans-serif', face: v('--dial-face'), face2: v('--dial-face2'), ink: v('--dial-ink'), red: v('--dial-red'), trace: v('--trace'), grid: v('--scope-grid'), text: v('--scope-text'), bg: v('--scope-bg'), needle: v('--dial-needle') };
 }
 
 function setup(c: HTMLCanvasElement) {
@@ -56,7 +64,7 @@ function drawVu(c: HTMLCanvasElement, t: Theme, db: number, label: string, peak:
   const face = g.createLinearGradient(0, 0, 0, h);
   face.addColorStop(0, t.face); face.addColorStop(1, t.face2);
   g.fillStyle = face; g.beginPath(); g.roundRect(0, 0, w, h, 12); g.fill();
-  const cx = w / 2, cy = h * 1.18, R = Math.min(h * 0.98, w * 0.62);
+  const cx = w / 2, cy = h * 1.2, R = Math.min(h * 0.82, w * 0.6);
   const A0 = (-128 * Math.PI) / 180, A1 = (-52 * Math.PI) / 180;
   const ang = (f: number) => A0 + (A1 - A0) * f;
   g.save();
@@ -75,8 +83,15 @@ function drawVu(c: HTMLCanvasElement, t: Theme, db: number, label: string, peak:
     g.beginPath(); g.moveTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); g.lineTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); g.stroke();
     if (major) { g.fillStyle = m > 0 ? t.red : t.ink; g.fillText(String(Math.abs(m)), cx + Math.cos(a) * (R + 19), cy + Math.sin(a) * (R + 19)); }
   }
-  g.fillStyle = t.ink; g.font = `600 ${Math.max(9, h * 0.1)}px 'Geist Variable', system-ui, sans-serif`;
-  g.fillText('VU', cx, h * 0.62);
+  // Lamp glow behind the scale, and the legend
+  const lamp = g.createRadialGradient(cx, h * 1.05, 0, cx, h * 1.05, h * 1.1);
+  lamp.addColorStop(0, 'rgba(255,255,255,0.28)'); lamp.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = lamp; g.fillRect(0, 0, w, h);
+  g.fillStyle = t.ink; g.font = `italic 600 ${Math.max(11, h * 0.13)}px ${t.display}`;
+  g.fillText('VU', cx, h * 0.6);
+  g.globalAlpha = 0.35;
+  for (const sx of [9, w - 9]) { g.beginPath(); g.arc(sx, 9, 2.2, 0, Math.PI * 2); g.fill(); }
+  g.globalAlpha = 1;
   g.textAlign = 'left'; g.font = `600 ${Math.max(9, h * 0.085)}px 'Geist Mono Variable', ui-monospace, monospace`;
   g.fillText(label, 10, h - 12);
   g.textAlign = 'center'; g.globalAlpha = 0.6; g.font = `${Math.max(8, h * 0.07)}px 'Geist Mono Variable', ui-monospace, monospace`;
@@ -97,24 +112,81 @@ function drawVu(c: HTMLCanvasElement, t: Theme, db: number, label: string, peak:
   g.fillStyle = gl; g.beginPath(); g.roundRect(0, 0, w, h * 0.6, 12); g.fill();
 }
 
+interface BarRow { label: string; value: number; hold?: number; inner?: number; text: string }
+interface BarScale { lo: number; hi: number; ticks: number[]; red: number; unit: string; mark?: number; markLabel?: string }
+
+/** Horizontal bar meters drawn on an instrument face (peak / loudness modes). */
+function drawBars(c: HTMLCanvasElement, t: Theme, rows: BarRow[], sc: BarScale) {
+  const { g, w, h } = setup(c);
+  g.clearRect(0, 0, w, h);
+  const face = g.createLinearGradient(0, 0, 0, h);
+  face.addColorStop(0, t.face); face.addColorStop(1, t.face2);
+  g.fillStyle = face; g.beginPath(); g.roundRect(0, 0, w, h, 12); g.fill();
+  const x0 = 34, x1 = w - 62, top = 14, bottom = h - 22;
+  const X = (db: number) => x0 + Math.max(0, Math.min(1, (db - sc.lo) / (sc.hi - sc.lo))) * (x1 - x0);
+  const rowH = (bottom - top) / rows.length, barH = Math.min(16, rowH * 0.46);
+  g.textBaseline = 'middle';
+  g.font = `${Math.max(8, Math.min(10, h * 0.075))}px 'Geist Mono Variable', ui-monospace, monospace`;
+  // Scale
+  g.textAlign = 'center';
+  for (const tk of sc.ticks) {
+    const x = X(tk);
+    g.globalAlpha = 0.28; g.fillStyle = tk >= sc.red ? t.red : t.ink; g.fillRect(x, top - 4, 1, bottom - top + 6); g.globalAlpha = 1;
+    g.fillStyle = tk >= sc.red ? t.red : t.ink; g.fillText(String(tk), x, h - 10);
+  }
+  g.textAlign = 'right'; g.globalAlpha = 0.6; g.fillStyle = t.ink; g.fillText(sc.unit, w - 8, h - 10); g.globalAlpha = 1;
+  rows.forEach((r, i) => {
+    const cy = top + rowH * (i + 0.5), y = cy - barH / 2;
+    g.fillStyle = t.ink; g.textAlign = 'left'; g.font = `600 ${Math.max(9, h * 0.085)}px 'Geist Mono Variable', ui-monospace, monospace`;
+    g.fillText(r.label, 10, cy);
+    g.globalAlpha = 0.14; g.fillStyle = t.ink; g.beginPath(); g.roundRect(x0, y, x1 - x0, barH, 3); g.fill(); g.globalAlpha = 1;
+    const xv = X(r.value), xr = X(sc.red);
+    if (xv > x0) {
+      g.fillStyle = t.ink; g.beginPath(); g.roundRect(x0, y, Math.min(xv, xr) - x0, barH, 3); g.fill();
+      if (xv > xr) { g.fillStyle = t.red; g.fillRect(xr, y, xv - xr, barH); }
+    }
+    if (r.inner !== undefined && X(r.inner) > x0) { g.globalAlpha = 0.45; g.fillStyle = t.face; g.fillRect(x0 + 1, cy - 1.5, X(r.inner) - x0 - 1, 3); g.globalAlpha = 1; }
+    if (r.hold !== undefined && r.hold > sc.lo) { g.fillStyle = r.hold >= sc.red ? t.red : t.ink; g.fillRect(X(r.hold) - 1, y - 2, 2, barH + 4); }
+    g.fillStyle = t.ink; g.textAlign = 'right'; g.font = `600 ${Math.max(10, h * 0.095)}px 'Geist Mono Variable', ui-monospace, monospace`;
+    g.fillText(r.text, w - 8, cy);
+  });
+  if (sc.mark !== undefined && Number.isFinite(sc.mark)) {
+    const x = X(sc.mark);
+    g.fillStyle = t.red; g.fillRect(x - 0.75, top - 6, 1.5, bottom - top + 8);
+    g.font = "600 8px 'Geist Mono Variable', ui-monospace, monospace"; g.textAlign = 'center'; g.fillText(sc.markLabel ?? '', x, 6);
+  }
+  const gl = g.createLinearGradient(0, 0, 0, h * 0.6);
+  gl.addColorStop(0, 'rgba(255,255,255,0.14)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gl; g.beginPath(); g.roundRect(0, 0, w, h * 0.6, 12); g.fill();
+}
+const dbOf = (v: number) => (v > 1e-7 ? 20 * Math.log10(v) : -120);
+const fmt1 = (v: number) => (v < -99 ? '-∞' : v.toFixed(1));
+
 export function Scopes({ layout }: { layout: 'strip' | 'stack' }) {
   const root = useRef<HTMLDivElement>(null);
   const vuL = useRef<HTMLCanvasElement>(null), vuR = useRef<HTMLCanvasElement>(null);
   const gon = useRef<HTMLCanvasElement>(null), spec = useRef<HTMLCanvasElement>(null);
   const corrBar = useRef<HTMLSpanElement>(null), corrVal = useRef<HTMLSpanElement>(null);
+  const bars = useRef<HTMLCanvasElement>(null);
+  const [mode, setMode] = useState<MeterMode>(() => { const m = localStorage.getItem('ddp-pocket-meter'); return m === 'peak' || m === 'lufs' ? m : 'vu'; });
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const pick = (m: MeterMode) => { setMode(m); try { localStorage.setItem('ddp-pocket-meter', m); } catch { /* ignore */ } };
 
   useEffect(() => {
     let raf = 0, last = performance.now();
     const buf = new Float32Array(N * 2), re = new Float32Array(N), im = new Float32Array(N);
     let vl = 0, vr = 0, corr = 0, gain = 1, peakL = 0, peakR = 0;
+    let ppmL = 0, ppmR = 0, holdL = -120, holdR = -120, holdTL = 0, holdTR = 0, rmsL = 0, rmsR = 0;
     let bands: Float32Array | null = null, hold: Float32Array | null = null;
     let theme = readTheme(root.current!), themeKey = '';
     const refs = [-18, -14, -12, -10, -8, -6];
     let ref = Number(localStorage.getItem('ddp-pocket-vu-ref') ?? -10);
     if (!refs.includes(ref)) ref = -10;
     const cycle = () => { ref = refs[(refs.indexOf(ref) + 1) % refs.length]; try { localStorage.setItem('ddp-pocket-vu-ref', String(ref)); } catch { /* ignore */ } };
-    const vuBox = vuL.current!.parentElement!;
-    vuBox.addEventListener('click', cycle);
+    const vuBox = root.current!.querySelector('.vu-faces') as HTMLElement;
+    const onFace = () => { if (modeRef.current === 'vu') cycle(); };
+    vuBox.addEventListener('click', onFace);
 
     const frame = () => {
       raf = requestAnimationFrame(frame);
@@ -142,6 +214,33 @@ export function Scopes({ layout }: { layout: 'strip' | 'stack' }) {
       const toVu = (v: number) => (v > 1e-6 ? 20 * Math.log10((v * Math.PI) / 2) - ref : -60);
       if (vuL.current) drawVu(vuL.current, theme, toVu(vl), 'L', peakL > 0, ref);
       if (vuR.current) drawVu(vuR.current, theme, toVu(vr), 'R', peakR > 0, ref);
+
+      // ---- Peak / RMS bars (fast attack, 20 dB/s release, 2 s peak hold)
+      let sql = 0, sqr = 0;
+      if (live) for (let i = N - recent; i < N; i++) { sql += buf[2 * i] * buf[2 * i]; sqr += buf[2 * i + 1] * buf[2 * i + 1]; }
+      const fall = Math.pow(10, (-20 * dt) / 20);
+      ppmL = Math.max(pl, ppmL * fall); ppmR = Math.max(pr, ppmR * fall);
+      const kr = 1 - Math.exp(-dt / 0.3);
+      rmsL += (Math.sqrt(sql / recent) - rmsL) * kr; rmsR += (Math.sqrt(sqr / recent) - rmsR) * kr;
+      const dl = dbOf(ppmL), dr = dbOf(ppmR);
+      if (dl >= holdL) { holdL = dl; holdTL = now; } else if (now - holdTL > 2000) holdL = Math.max(dl, holdL - 30 * dt);
+      if (dr >= holdR) { holdR = dr; holdTR = now; } else if (now - holdTR > 2000) holdR = Math.max(dr, holdR - 30 * dt);
+      if (bars.current && modeRef.current === 'peak') {
+        drawBars(bars.current, theme, [
+          { label: 'L', value: dl, hold: holdL, inner: dbOf(rmsL) + 3, text: fmt1(holdL) },
+          { label: 'R', value: dr, hold: holdR, inner: dbOf(rmsR) + 3, text: fmt1(holdR) },
+        ], { lo: -48, hi: 0, ticks: [-42, -36, -30, -24, -18, -12, -6, -3, 0], red: -1, unit: 'dBFS' });
+      }
+      if (bars.current && modeRef.current === 'lufs') {
+        const an = activeMaster(useStore.getState())?.analysis;
+        const ok = !!an?.loudness, pos = transport.pos;
+        const mo = ok && live ? momentaryAt(an!, pos) : -120, st = ok && live ? shortTermAt(an!, pos) : -120;
+        const integ = ok ? integratedLoudness(an!, 0, an!.frames) : NaN;
+        drawBars(bars.current, theme, [
+          { label: 'M', value: mo, text: ok ? fmt1(mo) : '—' },
+          { label: 'S', value: st, text: ok ? fmt1(st) : '—' },
+        ], { lo: -42, hi: 0, ticks: [-36, -30, -24, -18, -14, -9, -6, -3, 0], red: -6, unit: 'LUFS', mark: integ, markLabel: Number.isFinite(integ) ? `I ${integ.toFixed(1)}` : '' });
+      }
 
       // ---- Goniometer (M vertical, S horizontal) with persistence
       if (gon.current) {
@@ -230,12 +329,21 @@ export function Scopes({ layout }: { layout: 'strip' | 'stack' }) {
       }
     };
     raf = requestAnimationFrame(frame);
-    return () => { cancelAnimationFrame(raf); vuBox.removeEventListener('click', cycle); };
+    return () => { cancelAnimationFrame(raf); vuBox.removeEventListener('click', onFace); };
   }, []);
 
   return (
     <div ref={root} className={'scopes ' + layout}>
-      <div className="scope vu" title="VU meters (300 ms). Click to change the reference level."><canvas ref={vuL} aria-label="VU meter, left channel" /><canvas ref={vuR} aria-label="VU meter, right channel" /></div>
+      <div className="scope vu">
+        <div className="meter-switch" role="group" aria-label="Meter type">
+          {MODES.map((m) => <button key={m.id} className={mode === m.id ? 'on' : ''} title={m.title} onClick={() => pick(m.id)}>{m.label}</button>)}
+        </div>
+        <div className={'vu-faces' + (mode === 'vu' ? '' : ' single')} title={mode === 'vu' ? 'Click to change the reference level' : undefined}>
+          {mode === 'vu'
+            ? <><canvas ref={vuL} aria-label="VU meter, left channel" /><canvas ref={vuR} aria-label="VU meter, right channel" /></>
+            : <canvas ref={bars} aria-label={mode === 'peak' ? 'Peak and RMS meters' : 'Loudness meters'} />}
+        </div>
+      </div>
       <div className="scope gonio">
         <canvas ref={gon} aria-label="Goniometer (stereo phase scope)" />
         <div className="corr" title="Phase correlation: +1 mono compatible, 0 wide, negative = out of phase">
