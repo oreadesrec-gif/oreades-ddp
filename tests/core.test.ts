@@ -184,3 +184,17 @@ describe('album from audio files', () => {
     expect(c.masters.length).toBe(2);
   });
 });
+
+import { decodeText, repairText } from '../src/core/formats/audiofile';
+describe('text in tags and archive names', () => {
+  it('reads UTF-8 and Latin-1 tags', () => {
+    expect(decodeText(new TextEncoder().encode('Danses Médiévales – Fauré'))).toBe('Danses Médiévales – Fauré');
+    expect(decodeText(Uint8Array.from([0x46, 0x61, 0x75, 0x72, 0xe9]))).toBe('Fauré');
+  });
+  it('repairs names read one byte per character and leaves others alone', () => {
+    expect(repairText('Lauber - Danses MÃ©diÃ©vales')).toBe('Lauber - Danses Médiévales');
+    expect(repairText('FaurÃ© - Fantaisie')).toBe('Fauré - Fantaisie');
+    expect(repairText('Fauré - Fantaisie')).toBe('Fauré - Fantaisie');
+    expect(repairText('Señor Ñu')).toBe('Señor Ñu');
+  });
+});

@@ -1,4 +1,5 @@
 // Streamable shares. When a producer shares a master, the files are uploaded as
+import { repairText } from './formats/audiofile';
 // one plain bundle together with a manifest holding everything already computed
 // on the producer's device (tracks, metadata, checksums, waveform, loudness).
 // The artist's player then opens instantly and streams the audio by byte range,
@@ -118,6 +119,12 @@ export async function openBundle(manifest: Blob, bundle: BlobLike): Promise<Mast
     wave: { bucket: a.wave.bucket, minL: arr<Int16Array>(a.wave.minL), maxL: arr<Int16Array>(a.wave.maxL), minR: arr<Int16Array>(a.wave.minR), maxR: arr<Int16Array>(a.wave.maxR) },
   };
   const m = json.master;
+  // Audio-file albums shared before tags were read as UTF-8 carry "MÃ©diÃ©vales"-style titles: put the accents back.
+  if (m.kind === 'file') {
+    m.name = repairText(m.name);
+    m.album = { ...m.album, title: m.album.title && repairText(m.album.title), performer: m.album.performer && repairText(m.album.performer) };
+    m.tracks = m.tracks.map((t) => ({ ...t, title: t.title && repairText(t.title), performer: t.performer && repairText(t.performer) }));
+  }
   return {
     ...m, id: crypto.randomUUID(), analysis,
     source: { ...m.source, segments: m.source.segments.map((s) => ({ blob: bundle.slice(s.offset, s.offset + s.bytes), offset: 0, bytes: s.bytes })) },

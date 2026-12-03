@@ -4,10 +4,20 @@ import type { SampleFormat, SourceDesc } from '../source';
 
 export const AUDIO_EXT = /\.(wav|wave|bwf|rf64|aif|aiff|aifc|flac|m4a|alac|caf|mp4)$/i;
 
+/** Text written by audio software: UTF-8 when the bytes are valid UTF-8, otherwise Windows Latin-1. */
+export function decodeText(bytes: Uint8Array): string {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+  catch { return new TextDecoder('windows-1252').decode(bytes); }
+}
+/** Repairs a name that was UTF-8 but got read one byte per character ("MÃ©diÃ©vales" → "Médiévales"). */
+export function repairText(s: string): string {
+  if (!/[\u00c2-\u00f4][\u0080-\u00bf]/.test(s) || /[^\u0000-\u00ff]/.test(s)) return s;
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(s, (c) => c.charCodeAt(0))); } catch { return s; }
+}
 const str = (dv: DataView, o: number, n: number) => {
-  let s = '';
-  for (let i = 0; i < n && o + i < dv.byteLength; i++) { const c = dv.getUint8(o + i); if (c === 0) break; s += String.fromCharCode(c); }
-  return s;
+  let end = 0;
+  while (end < n && o + end < dv.byteLength && dv.getUint8(o + end) !== 0) end++;
+  return decodeText(new Uint8Array(dv.buffer, dv.byteOffset + o, end));
 };
 const view = async (b: Blob, o: number, n: number) => new DataView(await b.slice(o, o + n).arrayBuffer());
 

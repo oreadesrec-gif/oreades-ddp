@@ -1,7 +1,7 @@
 // Import pipeline: ZIP archives, DDP folders and loose audio files.
 import { Unzip, UnzipInflate } from 'fflate';
 import { findDdpDir, parseDdp, ddpFileBlobs, type NamedBlob } from './ddp';
-import { AUDIO_EXT, parseAudioFile } from './formats/audiofile';
+import { AUDIO_EXT, parseAudioFile, repairText } from './formats/audiofile';
 import type { Master } from './types';
 
 export interface ImportResult {
@@ -27,7 +27,7 @@ async function unzip(name: string, blob: Blob, progress: Progress): Promise<Name
       if (err) { failure = err; return; }
       if (chunk?.length) { pending.push(chunk.slice()); bytes += chunk.length; }
       if (bytes > 16 << 20 || final) { blobs.push(new Blob(pending as BlobPart[])); pending = []; bytes = 0; }
-      if (final) out.push({ name: file.name, blob: new Blob(blobs) });
+      if (final) out.push({ name: repairText(file.name), blob: new Blob(blobs) });
     };
     file.start();
   };

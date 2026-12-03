@@ -526,6 +526,12 @@ export const actions = {
     const fresh = get().producer.shares.find((x) => x.id === shareId);
     if (fresh) set((s) => ({ shareInfo: { ...s.shareInfo, [shareId]: fresh } }));
   },
+  /** Name an album made from audio files (they carry no album text of their own). */
+  renameAlbum(id: string, title: string, performer: string) {
+    const m = get().masters.find((x) => x.id === id);
+    if (!m || m.kind !== 'file' || !title.trim()) return;
+    patchMaster(id, { name: title.trim(), album: { ...m.album, title: title.trim(), performer: performer.trim() || undefined } });
+  },
   /** Keep (or stop keeping) the shared master on this device. */
   async setOffline(masterId: string, keep: boolean) {
     const shareId = get().shared[masterId], info = shareId ? sharedInfo.get(shareId) : undefined;

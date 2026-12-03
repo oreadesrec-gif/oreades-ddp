@@ -66,6 +66,7 @@ export function App() {
   // Studio panels under the track list: one row of tabs, closed until asked for.
   const [tab, setTab] = useState<'levels' | 'qc' | 'ab' | 'info' | null>(null);
   const [help, setHelp] = useState(false);
+  const [naming, setNaming] = useState<{ title: string; artist: string } | null>(null);
   // On phones the pinned timeline folds down to its overview strip once the page scrolls past it.
   const phone = useMedia('(max-width: 860px)');
   const commentMode = useStore((s) => s.commentMode);
@@ -254,7 +255,20 @@ export function App() {
               <Disc master={master} cover={cover} />
               <div className="h-text">
                 <span className="eyebrow">{artist ? 'Master for your approval' : master.kind === 'ddp' ? 'CD master · DDP' : master.source.sampleRate > 48000 || master.source.bitDepth > 16 ? 'High-resolution master' : 'Audio master'}</span>
-                <h1>{master.album.title || master.name}</h1>
+                {naming ? (
+                  <form className="h-rename" onSubmit={(e) => { e.preventDefault(); actions.renameAlbum(master.id, naming.title, naming.artist); setNaming(null); }}>
+                    <label className="field"><span>Album title</span><input autoFocus value={naming.title} onChange={(e) => setNaming({ ...naming, title: e.target.value })} /></label>
+                    <label className="field"><span>Artist</span><input value={naming.artist} onChange={(e) => setNaming({ ...naming, artist: e.target.value })} /></label>
+                    <div className="row"><button className="btn solid" disabled={!naming.title.trim()}>Save</button><button type="button" className="btn ghost" onClick={() => setNaming(null)}>Cancel</button></div>
+                  </form>
+                ) : (
+                  <h1>{master.album.title || master.name}
+                    {!artist && master.kind === 'file' && !activeShare && (
+                      <button className="icon-btn h-edit" onClick={() => setNaming({ title: /^Untitled album$/.test(master.album.title || master.name) ? '' : master.album.title || master.name, artist: master.album.performer ?? '' })}
+                        aria-label="Rename this album" title="Name this album and its artist"><Icon name="edit" size={18} /></button>
+                    )}
+                  </h1>
+                )}
                 {versions.length > 1 && activeShare && (
                   <div className="h-versions" role="group" aria-label="Versions of this master">
                     <span className="eyebrow">Version</span>

@@ -1453,3 +1453,8 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 7px; border: 1px soli
 .top { position: relative; z-index: 30; }
 @media (max-width: 860px) { .menu { position: fixed; left: 12px; right: 12px; top: 60px; width: auto; } }
 .brand-home { cursor: pointer; border-radius: 6px; } .brand-home:hover { opacity: .8; }
+.h-edit { margin-left: 12px; vertical-align: middle; color: var(--muted); border: 1px solid var(--edge); width: 36px; height: 36px; }
+.h-edit:hover { color: var(--text); }
+.h-rename { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 14px; max-width: 640px; text-align: left; }
+.h-rename .row { grid-column: 1 / -1; }
+@media (max-width: 860px) { .h-rename { grid-template-columns: minmax(0, 1fr); } }
