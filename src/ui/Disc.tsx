@@ -92,16 +92,27 @@ export function Disc({ master }: { master: Master }) {
         g.drawImage(layers.lit, 0, 0, size, size); g.restore();
       }
       // Track boundaries and numbers
-      const n = master.tracks.length, every = n > 60 ? 10 : n > 30 ? 5 : n > 18 ? 2 : 1;
+      const n = master.tracks.length, every = n > 60 ? 5 : 1;
       g.font = `500 ${n > 30 ? 9 : 10.5}px 'Instrument Sans Variable', system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const activeIdx = locate(master.tracks, pos).index;
+      const minGap = 17 / (R1 + 17); // radians between two labels
+      const labelAt = (i: number) => { const t = master.tracks[i]; return A((t.index1 + t.end) / 2); };
+      const shown = new Set<number>([activeIdx]);
+      let lastA = -Infinity;
+      master.tracks.forEach((_, i) => {
+        const la = labelAt(i);
+        if (i === activeIdx) { lastA = la; return; }
+        const next = Math.abs(labelAt(activeIdx) - la);
+        if (la - lastA >= minGap && Math.min(next, Math.PI * 2 - next) >= minGap && (i % every === 0 || i === n - 1)) { shown.add(i); lastA = la; }
+      });
       master.tracks.forEach((t, i) => {
         const a = A(t.index1), co = Math.cos(a), si = Math.sin(a);
         g.strokeStyle = v('--scope-text'); g.lineWidth = 1;
         g.beginPath(); g.moveTo(cx + co * (R0 - 2), cx + si * (R0 - 2)); g.lineTo(cx + co * (R1 + 6), cx + si * (R1 + 6)); g.stroke();
-        if (i % every === 0 || i === n - 1) {
-          const mid = A((t.index1 + t.end) / 2), active = locate(master.tracks, pos).index === i;
-          const la = (t.end - t.index1) / frames > 0.02 ? mid : a;
+        if (shown.has(i)) {
+          const la = labelAt(i), active = i === activeIdx;
           g.fillStyle = active ? v('--accent') : v('--scope-text');
+          g.font = `${active ? 700 : 500} ${active ? 12 : 11}px 'Instrument Sans Variable', system-ui, sans-serif`;
           g.fillText(String(t.number).padStart(2, '0'), cx + Math.cos(la) * (R1 + 17), cx + Math.sin(la) * (R1 + 17));
         }
       });
