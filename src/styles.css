@@ -1452,3 +1452,4 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 7px; border: 1px soli
 /* The header and its menus sit above the page (the disc's shadow made it a layer of its own) */
 .top { position: relative; z-index: 30; }
 @media (max-width: 860px) { .menu { position: fixed; left: 12px; right: 12px; top: 60px; width: auto; } }
+.brand-home { cursor: pointer; border-radius: 6px; } .brand-home:hover { opacity: .8; }

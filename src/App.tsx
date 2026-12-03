@@ -178,7 +178,9 @@ export function App() {
       <input ref={dirRef} type="file" hidden {...({ webkitdirectory: '' } as any)} onChange={(e) => { void actions.importFiles(named(e.target.files ?? [])); e.target.value = ''; }} />
 
       <header className="top">
-        <div className="brand"><img src="./logo-mark.png" alt="Oreades Recording Company" width={30} height={30} /><span>DDP <b>Pocket</b></span></div>
+        {!artist && signedIn && master
+          ? <button className="brand brand-home" onClick={actions.closeAll} title="Back to the album list" aria-label="Back to the album list"><img src="./logo-mark.png" alt="" width={30} height={30} /><span>DDP <b>Pocket</b></span></button>
+          : <div className="brand"><img src="./logo-mark.png" alt="Oreades Recording Company" width={30} height={30} /><span>DDP <b>Pocket</b></span></div>}
         {master && (
           <div className="master-pick">
             <button className="master-btn" onClick={() => setMenu((m) => !m)} aria-expanded={menu} disabled={artist && masters.length < 2}>
