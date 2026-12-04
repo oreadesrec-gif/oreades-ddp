@@ -151,8 +151,35 @@ export class Engine {
     this.onUpdate?.();
   }
 
+  /** Silent looping element used on iPhones without the audio-session setting (see mediaPlayback). */
+  private keepAlive: HTMLAudioElement | null = null;
+  /**
+   * On iPhone and iPad, web audio is treated like a game's sound effects and muted by the ring/silent switch.
+   * Declaring the page a media player makes it behave like a music app: it plays with the switch on silent.
+   * Must run inside the tap that starts playback.
+   */
+  private mediaPlayback() {
+    const session = (navigator as any).audioSession;
+    if (session) { try { session.type = 'playback'; } catch { /* not settable */ } return; }
+    // Older iOS: an audio element that is playing switches the whole page to media playback.
+    if (!/iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent))) return;
+    try {
+      if (!this.keepAlive) {
+        const sr = 8000, n = sr / 2, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+        const w = (o: number, t: string) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+        w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+        v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+        const el = new Audio(URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })));
+        el.loop = true; el.setAttribute('playsinline', ''); el.preload = 'auto';
+        this.keepAlive = el;
+      }
+      void this.keepAlive.play().catch(() => { /* refused: playback then follows the silent switch, as before */ });
+    } catch { /* ignore */ }
+  }
+
   async play(): Promise<void> {
     if (!this.desc) return;
+    this.mediaPlayback();
     await this.ensureReady();
     if (!this.ctx || !this.node) return;
     if (this.position >= this.desc.frames - 1) { this.position = 0; this.flush(0); }
@@ -165,6 +192,7 @@ export class Engine {
 
   pause() {
     this.playing = false;
+    this.keepAlive?.pause();
     this.node?.port.postMessage({ type: 'pause' });
     this.onUpdate?.();
   }
