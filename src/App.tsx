@@ -358,6 +358,7 @@ export function App() {
               </div>
             </div>
           </div>
+          <p className="fine build-stamp">DDP Pocket · version of {__BUILD__} UTC</p>
           <Transport master={master} />
         </>
       )}

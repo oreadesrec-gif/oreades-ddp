@@ -1458,3 +1458,4 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 7px; border: 1px soli
 .h-rename { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px 14px; max-width: 640px; text-align: left; }
 .h-rename .row { grid-column: 1 / -1; }
 @media (max-width: 860px) { .h-rename { grid-template-columns: minmax(0, 1fr); } }
+.build-stamp { text-align: center; padding: 18px 0 10px; color: var(--muted); }

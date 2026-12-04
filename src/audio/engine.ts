@@ -6,6 +6,13 @@ import { Resampler } from './resampler';
 
 export type MonitorMode = 'stereo' | 'mono' | 'left' | 'right' | 'side';
 
+/** Tell iOS this page is a media player (not sound effects): it then plays with the ring/silent switch on silent. */
+function declarePlayback() {
+  const session = (navigator as any).audioSession;
+  if (session) { try { session.type = 'playback'; } catch { /* not settable */ } }
+}
+declarePlayback(); // as early as possible: before any audio context exists
+
 export class Engine {
   private ctx: AudioContext | null = null;
   private node: AudioWorkletNode | null = null;
@@ -159,9 +166,9 @@ export class Engine {
    * Must run inside the tap that starts playback.
    */
   private mediaPlayback() {
-    const session = (navigator as any).audioSession;
-    if (session) { try { session.type = 'playback'; } catch { /* not settable */ } return; }
-    // Older iOS: an audio element that is playing switches the whole page to media playback.
+    declarePlayback();
+    // Belt and braces: an audio element that is playing also switches the whole page to media playback,
+    // on every iOS version, whether or not the setting above is honoured.
     if (!/iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent))) return;
     try {
       if (!this.keepAlive) {
