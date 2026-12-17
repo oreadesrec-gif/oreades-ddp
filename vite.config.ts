@@ -15,6 +15,8 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2,wasm}'],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+        // The server's own addresses must reach the server, never the cached app page
+        navigateFallbackDenylist: [/api\.php/, /\/data\//, /\/masters\//],
       },
       manifest: {
         name: 'DDP Pocket',
