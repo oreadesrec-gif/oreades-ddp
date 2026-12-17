@@ -40,12 +40,12 @@ async function call<T>(action: string, opts: { body?: unknown; raw?: Blob; query
   if (opts.raw) { body = opts.raw; headers['Content-Type'] = 'application/octet-stream'; }
   else if (opts.body !== undefined) { body = JSON.stringify(opts.body); headers['Content-Type'] = 'application/json'; }
   let res: Response | undefined;
-  // Reading is safe to repeat: a dropped connection gets two more tries before the user is told.
+  // Reading is safe to repeat: a dropped connection gets five more tries before the user is told.
   for (let attempt = 0; !res; attempt++) {
     try { res = await fetch(`${API}?${q}`, { method: body ? 'POST' : 'GET', headers, body, cache: 'no-store' }); }
     catch {
-      if (body || attempt >= 2) throw new ServerError('The server cannot be reached. Check your connection.', 0);
-      await new Promise((r) => setTimeout(r, 700 * (attempt + 1)));
+      if (body || attempt >= 5) throw new ServerError('The server cannot be reached. Check your connection.', 0);
+      await new Promise((r) => setTimeout(r, 500 * (attempt + 1)));
     }
   }
   let json: any = null;
@@ -54,11 +54,11 @@ async function call<T>(action: string, opts: { body?: unknown; raw?: Blob; query
   return json as T;
 }
 
-/** A plain download that survives a dropped connection (three tries). */
+/** A plain download that survives a dropped connection (six tries). */
 export async function fetchRetry(url: string): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     try { return await fetch(url); }
-    catch (e) { if (attempt >= 2) throw e; await new Promise((r) => setTimeout(r, 700 * (attempt + 1))); }
+    catch (e) { if (attempt >= 5) throw e; await new Promise((r) => setTimeout(r, 500 * (attempt + 1))); }
   }
 }
 

@@ -1459,3 +1459,4 @@ kbd { display: inline-block; min-width: 24px; padding: 2px 7px; border: 1px soli
 .h-rename .row { grid-column: 1 / -1; }
 @media (max-width: 860px) { .h-rename { grid-template-columns: minmax(0, 1fr); } }
 .build-stamp { text-align: center; padding: 18px 0 10px; color: var(--muted); }
+.home-stamp { text-align: left; padding: 0 0 8px; }

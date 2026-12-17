@@ -118,6 +118,7 @@ export function Home({ onOpen, onOpenFolder }: { onOpen: () => void; onOpenFolde
         </div>
       </div>
       {error && <div className="inline-error" role="alert">{error}</div>}
+      <p className="fine build-stamp home-stamp">DDP Pocket · version of {__BUILD__} UTC</p>
       {listState && (
         <div className="inline-error" role="alert">
           The album list could not be loaded: {listState} Your albums are stored on the server and are not affected by this message.
