@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { actions, useStore } from '../state/store';
-import { server, type SharedMaster } from '../core/server';
+import { getToken, server, type SharedMaster } from '../core/server';
 import { clock, fmtBytes } from '../core/util';
 import { Icon } from './Icon';
 import { statusOf } from './ReviewPanel';
@@ -64,6 +64,24 @@ export function Home({ onOpen, onOpenFolder }: { onOpen: () => void; onOpenFolde
 
   // null: not loaded yet · '': loaded · text: the list could not be loaded (never shown as "nothing shared")
   const [listState, setListState] = useState<string | null>(null);
+  // What this browser really gets from the server, in plain text, to tell a network problem from a stale copy of the app
+  const [diag, setDiag] = useState<string | null>(null);
+  const diagnose = async () => {
+    const lines: string[] = [`Version: ${__BUILD__} UTC`, `Page: ${location.origin}${location.pathname}`, `Session stored in this browser: ${getToken() ? 'yes' : 'no'}`];
+    setDiag(lines.join('\n') + '\nChecking…');
+    for (const a of ['status', 'list']) {
+      const t0 = performance.now();
+      try {
+        const headers: Record<string, string> = {}; const tk = getToken(); if (tk) headers['X-Producer-Token'] = tk;
+        const r = await fetch(new URL('api.php?a=' + a + '&t=' + Date.now(), document.baseURI).href, { headers, cache: 'no-store' });
+        const text = await r.text();
+        let info = text.slice(0, 90).replace(/\s+/g, ' ');
+        try { const j = JSON.parse(text); info = a === 'list' && Array.isArray(j.masters) ? `${j.masters.length} album(s) on the server` : JSON.stringify(j).slice(0, 90); } catch { info = 'not a server answer: ' + info; }
+        lines.push(`${a}: HTTP ${r.status} in ${Math.round(performance.now() - t0)} ms · ${info}`);
+      } catch (e) { lines.push(`${a}: FAILED after ${Math.round(performance.now() - t0)} ms · ${msg(e)}`); }
+      setDiag(lines.join('\n'));
+    }
+  };
   const loadList = () => { setListState(null); void actions.producerRefresh().then(() => setListState(''), (e) => setListState(msg(e))); };
   useEffect(() => { if (producer.signedIn) loadList(); /* eslint-disable-next-line */ }, [producer.signedIn]);
 
@@ -118,7 +136,8 @@ export function Home({ onOpen, onOpenFolder }: { onOpen: () => void; onOpenFolde
         </div>
       </div>
       {error && <div className="inline-error" role="alert">{error}</div>}
-      <p className="fine build-stamp home-stamp">DDP Pocket · version of {__BUILD__} UTC</p>
+      <p className="fine build-stamp home-stamp">DDP Pocket · version of {__BUILD__} UTC · <button className="linkish" onClick={() => void diagnose()}>Check the connection</button></p>
+      {diag && <pre className="diag">{diag}</pre>}
       {listState && (
         <div className="inline-error" role="alert">
           The album list could not be loaded: {listState} Your albums are stored on the server and are not affected by this message.
