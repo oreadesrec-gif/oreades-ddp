@@ -62,7 +62,10 @@ export function Home({ onOpen, onOpenFolder }: { onOpen: () => void; onOpenFolde
   const [sel, setSel] = useState<Record<string, string>>({});
   const coverRef = useRef<HTMLInputElement>(null), coverFor = useRef<string | null>(null);
 
-  useEffect(() => { if (producer.signedIn) void actions.producerRefresh().catch(() => {}); }, [producer.signedIn]);
+  // null: not loaded yet · '': loaded · text: the list could not be loaded (never shown as "nothing shared")
+  const [listState, setListState] = useState<string | null>(null);
+  const loadList = () => { setListState(null); void actions.producerRefresh().then(() => setListState(''), (e) => setListState(msg(e))); };
+  useEffect(() => { if (producer.signedIn) loadList(); /* eslint-disable-next-line */ }, [producer.signedIn]);
 
   const run = async (fn: () => Promise<unknown>) => {
     setError(null); setWorking(true);
@@ -108,14 +111,20 @@ export function Home({ onOpen, onOpenFolder }: { onOpen: () => void; onOpenFolde
   return (
     <div className="dash">
       <div className="dash-head">
-        <div><h1>Albums</h1><p className="muted">{producer.shares.length === 0 ? 'Nothing shared yet.' : `${groups.length} shared with artists`}</p></div>
+        <div><h1>Albums</h1><p className="muted">{producer.shares.length > 0 ? `${groups.length} shared with artists` : listState === null ? 'Loading your albums…' : listState ? 'Your albums could not be loaded.' : 'Nothing shared yet.'}</p></div>
         <div className="row">
           <button className="btn solid" onClick={onOpen}><Icon name="plus" size={16} /> New album</button>
           {onOpenFolder && <button className="btn ghost" onClick={onOpenFolder}><Icon name="folder" size={16} /> From a DDP folder</button>}
         </div>
       </div>
       {error && <div className="inline-error" role="alert">{error}</div>}
-      {producer.shares.length === 0 ? (
+      {listState && (
+        <div className="inline-error" role="alert">
+          The album list could not be loaded: {listState} Your albums are stored on the server and are not affected by this message.
+          <button className="btn ghost small" onClick={loadList}>Try again</button>
+        </div>
+      )}
+      {producer.shares.length === 0 && listState !== '' ? null : producer.shares.length === 0 ? (
         <div className="drop">
           <span className="drop-hint">Import a DDP (folder or ZIP) or an audio file. Check it here, then share it with an artist.</span>
           <button className="btn solid big" onClick={onOpen}><Icon name="file" size={18} /> Choose files or ZIP</button>
